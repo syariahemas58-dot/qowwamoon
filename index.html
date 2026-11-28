@@ -1712,7 +1712,7 @@
 
             <!-- DISPLAY MODE -->
             <div id="profileDisplayMode" class="space-y-4 text-center">
-                <div id="modalMemberAvatar" class="w-24 h-24 rounded-full bg-[#607456] text-cream-100 flex items-center justify-center text-3xl font-extrabold mx-auto overflow-hidden border-4 border-cream-200 shadow-md">
+                <div id="modalMemberAvatar" onclick="openMemberPhotoPopup()" class="cursor-pointer w-24 h-24 rounded-full bg-[#607456] text-cream-100 flex items-center justify-center text-3xl font-extrabold mx-auto overflow-hidden border-4 border-cream-200 shadow-md">
                     Q
                 </div>
                 <div>
@@ -3060,7 +3060,7 @@
                 hijriDisplay: "١ جمادى الآخرة ١٤٤٨ هـ",
                 timeDisplay: "Jam 10.10 WIB",
                 title: { id: "UTS Ilmu Nafs (علم النفس)", ar: "الاختبار الفصلي: علم النفس", en: "Midterm Exam: Ilmu Nafs (علم النفس)" },
-                sessionLabel: { id: "UTS Semester 4", ar: "الاختبار الفصلي للمستوى الرابع", en: "Semester 4 Midterm" }
+                sessionLabel: { id: "Ujian Tengah Semester (UTS)", ar: "الاختبار الفصلي", en: "Midterm Exam (UTS)" }
             },
             // UAS MUSTAWA 4 (الرابع) — EXACT MATCH TO jadwal uas.jpeg
             {
@@ -3366,12 +3366,14 @@
         }
 
         const taqwimDirosiEvents = [
-            { sem: 1, type: "active", startIso: "2026-08-24", endIso: "2026-12-03", hijriRange: "١١/٣ — ١٤٤٨/٦/٢٣ هـ", masehiRange: "24 Agu 2026", titleId: "Awal Perkuliahan Semester Ganjil", titleAr: "بداية الدراسة للفصل الأول" },
-            { sem: 1, type: "exam", startIso: "2026-12-07", endIso: "2026-12-17", hijriRange: "٢٧/٦ — ١٤٤٨/٧/٨ هـ", masehiRange: "7 — 17 Des 2026", titleId: "Ujian Akhir Semester 1 (UAS)", titleAr: "الاختبارات النهائية للفصل الأول" },
+            { sem: 1, type: "active", startIso: "2026-08-24", endIso: "2026-08-24", hijriRange: "١١/٣/١٤٤٨ هـ", masehiRange: "24 Agu 2026", titleId: "Awal Perkuliahan Semester Ganjil", titleAr: "بداية الدراسة للفصل الأول" },
+            { sem: 1, type: "active", startIso: "2026-12-03", endIso: "2026-12-03", hijriRange: "٢٣/٦/١٤٤٨ هـ", masehiRange: "3 Des 2026", titleId: "Akhir Perkuliahan Semester Ganjil", titleAr: "نهاية الدراسة للفصل الأول" },
+            { sem: 1, type: "exam", startIso: "2026-12-07", endIso: "2026-12-17", hijriRange: "٢٧/٦ — ١٤٤٨/٧/٨ هـ", masehiRange: "7 — 17 Des 2026", titleId: "Ujian Akhir Semester (UAS)", titleAr: "الاختبارات النهائية" },
             { sem: 1, type: "holiday", startIso: "2026-12-18", endIso: "2027-01-03", hijriRange: "٩/٧ — ١٤٤٨/٧/٢٥ هـ", masehiRange: "18 Des 2026 — 3 Jan 2027", titleId: "Libur Antara Dua Semester", titleAr: "إجازة ما بين الفصلين" },
-            { sem: 2, type: "active", startIso: "2027-01-04", endIso: "2027-05-06", hijriRange: "٢٦/٧ — ١٤٤٨/١١/٢٩ هـ", masehiRange: "4 Jan 2027", titleId: "Awal Perkuliahan Semester Genap", titleAr: "بداية الدراسة للفصل الثاني" },
+            { sem: 2, type: "active", startIso: "2027-01-04", endIso: "2027-01-04", hijriRange: "٢٦/٧/١٤٤٨ هـ", masehiRange: "4 Jan 2027", titleId: "Awal Perkuliahan Semester Genap", titleAr: "بداية الدراسة للفصل الثاني" },
             { sem: 2, type: "holiday", startIso: "2027-03-01", endIso: "2027-03-14", hijriRange: "٢٢/٩ — ١٤٤٨/١٠/٦ هـ", masehiRange: "1 — 14 Mar 2027", titleId: "Libur Ramadhan & Idul Fitri", titleAr: "إجازة رمضان وعيد الفطر" },
-            { sem: 2, type: "exam", startIso: "2027-05-10", endIso: "2027-05-20", hijriRange: "٣/١٢ — ١٤٤٨/١٢/١٣ هـ", masehiRange: "10 — 20 Mei 2027", titleId: "Ujian Akhir Semester 2 (UAS)", titleAr: "الاختبارات النهائية للفصل الثاني" }
+            { sem: 2, type: "active", startIso: "2027-05-06", endIso: "2027-05-06", hijriRange: "٢٩/١١/١٤٤٨ هـ", masehiRange: "6 Mei 2027", titleId: "Akhir Perkuliahan Semester Genap", titleAr: "نهاية الدراسة للفصل الثاني" },
+            { sem: 2, type: "exam", startIso: "2027-05-10", endIso: "2027-05-20", hijriRange: "٣/١٢ — ١٤٤٨/١٢/١٣ هـ", masehiRange: "10 — 20 Mei 2027", titleId: "Ujian Akhir Semester (UAS)", titleAr: "الاختبارات النهائية" }
         ];
 
         const indonesianNationalHolidays = {
@@ -3396,7 +3398,7 @@
             return {
                 kind: found.type,
                 isOff: true,
-                title: currentLang === 'ar' ? found.titleAr : found.titleId
+                title: (typeof getTranslatedEventTitle === 'function') ? getTranslatedEventTitle(found) : (currentLang === 'ar' ? found.titleAr : found.titleId)
             };
         }
 
@@ -3496,7 +3498,7 @@
 
             const uasHeader = document.getElementById('uasSectionHeaderDynamic');
             if (uasHeader) {
-                uasHeader.textContent = `${dict.uasSectionHeader} — ${mustawaDisp} (${faslYearDisp})`;
+                uasHeader.textContent = dict.uasSectionHeader;
             }
 
             const muhBadge = document.getElementById('jamMuhadhorotBadge');
@@ -5793,7 +5795,7 @@
                         : currentLang === 'en'
                             ? (ev.type === 'holiday' ? 'CAMPUS HOLIDAY' : ev.type === 'exam' ? 'EXAM PERIOD' : `SEMESTER ${ev.sem}`)
                             : (ev.type === 'holiday' ? 'LIBUR KAMPUS' : ev.type === 'exam' ? 'PEKAN UJIAN' : `SEMESTER ${ev.sem}`);
-                    const evTitle = currentLang === 'ar' ? ev.titleAr : ev.titleId;
+                    const evTitle = (typeof getTranslatedEventTitle === 'function') ? getTranslatedEventTitle(ev) : (currentLang === 'ar' ? ev.titleAr : ev.titleId);
                     const mRange = currentLang === 'ar' ? toArabicDigits(ev.masehiRange) : ev.masehiRange;
                     return `
                         <button type="button" onclick="jumpToMasulDate('${ev.startIso}')" class="p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${isSelected ? 'bg-[#607456] text-cream-100 border-olive-800 shadow-sm' : 'bg-white hover:bg-cream-200/60 text-olive-900 border-olive-200'}">
@@ -7368,27 +7370,27 @@
             },
             {
                 match: /^(ujian\s+akhir\s+semester\s*1|uas\s*1|uas\s+semester\s*1|uas\s+ganjil)$/i,
-                id: 'Ujian Akhir Semester 1 (UAS)',
-                ar: 'الاختبارات النهائية للفصل الأول',
-                en: 'Semester 1 Final Exams (UAS)'
+                id: 'Ujian Akhir Semester (UAS)',
+                ar: 'الاختبارات النهائية',
+                en: 'Final Exams (UAS)'
             },
             {
                 match: /^(ujian\s+akhir\s+semester\s*2|uas\s*2|uas\s+semester\s*2|uas\s+genap)$/i,
-                id: 'Ujian Akhir Semester 2 (UAS)',
-                ar: 'الاختبارات النهائية للفصل الثاني',
-                en: 'Semester 2 Final Exams (UAS)'
+                id: 'Ujian Akhir Semester (UAS)',
+                ar: 'الاختبارات النهائية',
+                en: 'Final Exams (UAS)'
             },
             {
                 match: /^(ujian\s+tengah\s+semester\s*1|uts\s*1|uts\s+semester\s*1|uts\s+ganjil)$/i,
-                id: 'Ujian Tengah Semester 1 (UTS)',
-                ar: 'الاختبارات الفصلية للفصل الأول',
-                en: 'Semester 1 Midterm Exams (UTS)'
+                id: 'Ujian Tengah Semester (UTS)',
+                ar: 'الاختبارات الفصلية',
+                en: 'Midterm Exams (UTS)'
             },
             {
                 match: /^(ujian\s+tengah\s+semester\s*2|uts\s*2|uts\s+semester\s*2|uts\s+genap)$/i,
-                id: 'Ujian Tengah Semester 2 (UTS)',
-                ar: 'الاختبارات الفصلية للفصل الثاني',
-                en: 'Semester 2 Midterm Exams (UTS)'
+                id: 'Ujian Tengah Semester (UTS)',
+                ar: 'الاختبارات الفصلية',
+                en: 'Midterm Exams (UTS)'
             },
             {
                 match: /^(libur\s+antara\s+dua\s+semester|libur\s+antar\s+semester|libur\s+semester\s*1|libur\s+ganjil|libur\s+semester)$/i,
@@ -7487,11 +7489,11 @@
         }
         const defaultEnMap = {
             "Awal Perkuliahan Semester 1": "Start of Semester 1 Lectures",
-            "Ujian Akhir Semester 1 (UAS)": "Semester 1 Final Exams (UAS)",
+            "Ujian Akhir Semester (UAS)": "Final Exams (UAS)",
             "Libur Antara Dua Semester": "Inter-Semester Holiday",
             "Awal Perkuliahan Semester 2": "Start of Semester 2 Lectures",
             "Libur Ramadhan & Idul Fitri": "Ramadan & Eid al-Fitr Holiday",
-            "Ujian Akhir Semester 2 (UAS)": "Semester 2 Final Exams (UAS)"
+            "Ujian Akhir Semester (UAS)": "Final Exams (UAS)"
         };
         taqwimDirosiEvents.forEach((ev, idx) => {
             if (!ev.id) ev.id = 'base_tq_' + idx;
@@ -8032,13 +8034,13 @@
                         <input type="text" id="inpKaldikSingleTitle" list="kaldikPresetTitles" placeholder="${d.phSingleTitle}" class="w-full bg-cream-50 border border-olive-300 rounded-xl px-3 py-2.5 font-extrabold text-olive-900">
                         <datalist id="kaldikPresetTitles">
                             <option value="Awal Perkuliahan Semester 1"></option>
-                            <option value="Ujian Tengah Semester 1 (UTS)"></option>
-                            <option value="Ujian Akhir Semester 1 (UAS)"></option>
+                            <option value="Ujian Tengah Semester (UTS)"></option>
+                            <option value="Ujian Akhir Semester (UAS)"></option>
                             <option value="Libur Antara Dua Semester"></option>
                             <option value="Awal Perkuliahan Semester 2"></option>
                             <option value="Libur Ramadhan & Idul Fitri"></option>
-                            <option value="Ujian Tengah Semester 2 (UTS)"></option>
-                            <option value="Ujian Akhir Semester 2 (UAS)"></option>
+                            <option value="Ujian Tengah Semester (UTS)"></option>
+                            <option value="Ujian Akhir Semester (UAS)"></option>
                             <option value="Libur Akhir Tahun / Musim Panas (Soifi)"></option>
                         </datalist>
                     </div>
@@ -8112,6 +8114,25 @@
 </script>
 <!-- ================= AKHIR SINKRONISASI KALENDER BERANDA & KALDIK MAS'UL ================= -->
 
+<!-- ===== POPUP FOTO PROFIL ===== -->
+<script>
+window.openMemberPhotoPopup = function () {
+  const img = document.querySelector('#modalMemberAvatar img'); if (!img) return;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px';
+  const big = document.createElement('img'); big.src = img.src; big.alt = img.alt || '';
+  big.style.cssText = 'width:min(82vw,440px);height:min(82vw,440px);object-fit:cover;border-radius:50%;border:4px solid #f4efe0;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+  const cap = document.createElement('div'); cap.textContent = img.alt || '';
+  cap.style.cssText = 'color:#fff;font-weight:800;font-size:16px;text-align:center;font-family:sans-serif';
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Tutup');
+  x.style.cssText = 'position:absolute;top:14px;right:18px;color:#fff;font-size:34px;line-height:1;background:none;border:0';
+  const esc = e => { if (e.key === 'Escape') close(); };
+  const close = () => { d.remove(); document.removeEventListener('keydown', esc); };
+  d.onclick = e => { if (e.target !== big) close(); }; x.onclick = close;
+  document.addEventListener('keydown', esc);
+  d.append(x, big, cap); document.body.appendChild(d);
+};
+</script>
 <!-- ===== BAGIKAN DAILY FAEDAH ===== -->
 <script>
 (function () {
