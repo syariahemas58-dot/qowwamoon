@@ -1386,7 +1386,7 @@
                         <input type="url" id="adminNewTaskDrive" placeholder="https://drive.google.com/..." class="w-full bg-white border border-olive-300 rounded-xl px-3 py-2 font-medium text-olive-900 focus:outline-none focus:ring-2 focus:ring-[#607456]">
                         <p class="text-[10px] text-olive-600">Thullab akan melihat tombol "Kumpulkan di Drive" pada tugas ini.</p>
                     </div>
-                    <button type="button" onclick="adminAddNewTodoTask()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
+                    <button type="button" id="adminTaskSubmitBtn" onclick="adminAddNewTodoTask()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
                         + Tambahkan ke List Tugas
                     </button>
                 </div>
@@ -1446,7 +1446,7 @@
                             <input type="text" id="adminNewExamSession" placeholder="Contoh: Fatroh Pertama (الأولى)" class="w-full bg-white border border-olive-300 rounded-xl px-3 py-2 font-semibold">
                         </div>
                     </div>
-                    <button type="button" onclick="adminAddNewExamItem()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
+                    <button type="button" id="adminExamSubmitBtn" onclick="adminAddNewExamItem()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
                         + Tambahkan Jadwal Ujian
                     </button>
                 </div>
@@ -4819,6 +4819,7 @@
                         <span class="font-extrabold text-olive-900 block truncate">${t.title.id}</span>
                         <span class="text-[10px] text-olive-600">Deadline: ${t.deadline.id} • ${(t.attachments || []).length} lampiran${t.driveLink ? ' • ada link Drive' : ''}</span>
                     </div>
+                    <button type="button" onclick="adminEditTask(${idx})" class="bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[10px] mr-1 shrink-0"><i class="fa-solid fa-pen"></i> Edit</button>
                     <button type="button" onclick="adminSetTaskDrive(${idx})" class="bg-sky-100 hover:bg-sky-600 text-sky-700 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[10px] mr-1 shrink-0"><i class="fa-brands fa-google-drive"></i> Link Drive</button>
                     <button type="button" onclick="adminDeleteTodoTask(${idx})" class="bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] transition shrink-0">
                         <i class="fa-solid fa-trash"></i> Hapus
@@ -4853,6 +4854,35 @@
             showToast("Link Drive tugas diperbarui.");
         }
 
+        let adminEditingTaskId = null;
+        function adminResetTaskEdit() {
+            adminEditingTaskId = null;
+            const b = document.getElementById('adminTaskSubmitBtn');
+            if (b && b.dataset.orig) { b.innerHTML = b.dataset.orig; delete b.dataset.orig; }
+            const c = document.getElementById('adminTaskCancelEdit'); if (c) c.remove();
+        }
+        function adminEditTask(idx) {
+            const t = todoTasksMaster[idx]; if (!t) return;
+            adminEditingTaskId = t.id;
+            const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+            set('adminNewTaskMaddah', t.maddahKey); set('adminNewTaskTitle', t.title.id);
+            set('adminNewTaskDeadline', t.deadline.id === 'Menyusul' ? '' : t.deadline.id);
+            const m = ((t.detailsHtml && t.detailsHtml.id) || '').match(/^\s*<div[^>]*>([\s\S]*)<\/div>\s*$/);
+            set('adminNewTaskDesc', m ? (m[1] === '-' ? '' : m[1]) : '');
+            set('adminNewTaskDrive', t.driveLink || '');
+            tempAdminTaskFiles = [...(t.attachments || [])]; renderTempAdminTaskFilesPreview();
+            const b = document.getElementById('adminTaskSubmitBtn'); if (!b) return;
+            if (!b.dataset.orig) b.dataset.orig = b.innerHTML;
+            b.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
+            if (!document.getElementById('adminTaskCancelEdit')) {
+                const c = document.createElement('button'); c.type = 'button'; c.id = 'adminTaskCancelEdit';
+                c.className = 'ml-2 text-xs font-extrabold text-rose-700 underline'; c.textContent = 'Batal edit';
+                c.onclick = () => { adminResetTaskEdit(); ['adminNewTaskTitle', 'adminNewTaskDesc', 'adminNewTaskDeadline', 'adminNewTaskDrive'].forEach(i => set(i, '')); tempAdminTaskFiles = []; renderTempAdminTaskFilesPreview(); };
+                b.insertAdjacentElement('afterend', c);
+            }
+            b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
         function adminAddNewTodoTask() {
             const maddahKey = document.getElementById('adminNewTaskMaddah').value || 'tauhid';
             const dl = document.getElementById('adminNewTaskDeadline').value.trim() || 'Menyusul';
@@ -4866,7 +4896,7 @@
             const driveLink = driveRaw ? safeDriveLink(driveRaw) : '';
             if (driveRaw && !driveLink) { showToast("Link harus dari Google Drive (drive.google.com / docs.google.com / forms.gle).", "error"); return; }
             const safeDescHtml = `<div class="text-xs bg-white/90 p-3.5 rounded-xl border border-olive-200 whitespace-pre-line font-medium text-olive-900">${desc || '-'}</div>`;
-            todoTasksMaster.push({
+            const taskObj = {
                 id: "task-" + Date.now(),
                 maddahKey,
                 deadline: { id: dl, ar: dl, en: dl },
@@ -4874,7 +4904,11 @@
                 detailsHtml: { id: safeDescHtml, ar: safeDescHtml, en: safeDescHtml },
                 attachments: [...tempAdminTaskFiles],
                 ...(driveLink ? { driveLink } : {})
-            });
+            };
+            const eIdx = adminEditingTaskId ? todoTasksMaster.findIndex(t => t.id === adminEditingTaskId) : -1;
+            const wasEdit = eIdx >= 0;
+            if (wasEdit) { taskObj.id = todoTasksMaster[eIdx].id; todoTasksMaster[eIdx] = taskObj; } else { todoTasksMaster.push(taskObj); }
+            adminResetTaskEdit();
             tempAdminTaskFiles = [];
             document.getElementById('adminNewTaskTitle').value = '';
             document.getElementById('adminNewTaskDesc').value = '';
@@ -4887,7 +4921,7 @@
             renderAdminTasksEditor();
             renderTasksAndExams();
             renderBerandaReminders();
-            showToast("Tugas baru berhasil ditambahkan!");
+            showToast(wasEdit ? "Tugas berhasil diperbarui!" : "Tugas baru berhasil ditambahkan!");
         }
 
         function adminDeleteTodoTask(idx) {
@@ -4920,11 +4954,39 @@
                         <span class="font-extrabold text-olive-900 ml-1">${ex.title.id}</span>
                         <span class="block text-[11px] text-olive-600 mt-0.5">${ex.dateDisplay.id} • ${ex.timeDisplay}</span>
                     </div>
+                    <button type="button" onclick="adminEditExamItem(${idx})" class="bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[10px] mr-1 shrink-0"><i class="fa-solid fa-pen"></i> Edit</button>
                     <button type="button" onclick="adminDeleteExamItem(${idx})" class="bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] transition shrink-0">
                         <i class="fa-solid fa-trash"></i> Hapus
                     </button>
                 </div>
             `).join('');
+        }
+
+        let adminEditingExam = null;
+        function adminResetExamEdit() {
+            adminEditingExam = null;
+            const b = document.getElementById('adminExamSubmitBtn');
+            if (b && b.dataset.orig) { b.innerHTML = b.dataset.orig; delete b.dataset.orig; }
+            const c = document.getElementById('adminExamCancelEdit'); if (c) c.remove();
+        }
+        function adminEditExamItem(idx) {
+            const ex = examList[idx]; if (!ex) return;
+            adminEditingExam = ex;
+            const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+            set('adminNewExamType', ex.type || 'uas'); set('adminNewExamMaddahSelect', ex.maddahKey || '');
+            set('adminNewExamDate', (ex.startIso || '').slice(0, 10)); set('adminNewExamEndTime', (ex.endIso || '').slice(11, 16) || '09:30');
+            set('adminNewExamTitle', (ex.title && ex.title.id) || ''); set('adminNewExamTimeText', ex.timeDisplay || '');
+            set('adminNewExamSession', (ex.sessionLabel && ex.sessionLabel.id) || '');
+            const b = document.getElementById('adminExamSubmitBtn'); if (!b) return;
+            if (!b.dataset.orig) b.dataset.orig = b.innerHTML;
+            b.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
+            if (!document.getElementById('adminExamCancelEdit')) {
+                const c = document.createElement('button'); c.type = 'button'; c.id = 'adminExamCancelEdit';
+                c.className = 'ml-2 text-xs font-extrabold text-rose-700 underline'; c.textContent = 'Batal edit';
+                c.onclick = () => { adminResetExamEdit(); set('adminNewExamTitle', ''); };
+                b.insertAdjacentElement('afterend', c);
+            }
+            b.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
         function adminAddNewExamItem() {
@@ -4958,7 +5020,7 @@
                 ? `${type === 'uts' ? 'Midterm Exam' : 'Final Exam'}: ${madObj.name.en || madObj.name.id} (${madObj.name.ar})`
                 : title;
 
-            examList.push({
+            const examObj = {
                 type,
                 maddahKey: mKey || null,
                 startIso: `${dVal}T08:00:00`,
@@ -4968,14 +5030,18 @@
                 timeDisplay: timeText,
                 title: { id: title, ar: titleAr, en: titleEn },
                 sessionLabel: { id: sess, ar: sess, en: sess }
-            });
+            };
+            const xIdx = adminEditingExam ? examList.indexOf(adminEditingExam) : -1;
+            const wasEditEx = xIdx >= 0;
+            if (wasEditEx) { examList[xIdx] = examObj; } else { examList.push(examObj); }
+            adminResetExamEdit();
 
             document.getElementById('adminNewExamTitle').value = '';
             saveState();
             renderAdminExamsEditor();
             renderTasksAndExams();
             renderBerandaReminders();
-            showToast("Jadwal ujian baru berhasil ditambahkan!");
+            showToast(wasEditEx ? "Jadwal ujian berhasil diperbarui!" : "Jadwal ujian baru berhasil ditambahkan!");
         }
 
         function adminDeleteExamItem(idx) {
@@ -5793,8 +5859,8 @@
                     const typeLabel = currentLang === 'ar'
                         ? (ev.type === 'holiday' ? 'إجازة رسمية' : ev.type === 'exam' ? 'فترة الاختبارات' : `الفصل الدراسي ${toArabicDigits(ev.sem)}`)
                         : currentLang === 'en'
-                            ? (ev.type === 'holiday' ? 'CAMPUS HOLIDAY' : ev.type === 'exam' ? 'EXAM PERIOD' : `SEMESTER ${ev.sem}`)
-                            : (ev.type === 'holiday' ? 'LIBUR KAMPUS' : ev.type === 'exam' ? 'PEKAN UJIAN' : `SEMESTER ${ev.sem}`);
+                            ? (ev.type === 'holiday' ? 'CAMPUS HOLIDAY' : ev.type === 'exam' ? 'EXAM PERIOD' : (Number(ev.sem) === 2 ? 'EVEN SEMESTER' : Number(ev.sem) === 1 ? 'ODD SEMESTER' : 'ACADEMIC'))
+                            : (ev.type === 'holiday' ? 'LIBUR KAMPUS' : ev.type === 'exam' ? 'PEKAN UJIAN' : (Number(ev.sem) === 2 ? 'SEMESTER GENAP' : Number(ev.sem) === 1 ? 'SEMESTER GANJIL' : 'AKADEMIK'));
                     const evTitle = (typeof getTranslatedEventTitle === 'function') ? getTranslatedEventTitle(ev) : (currentLang === 'ar' ? ev.titleAr : ev.titleId);
                     const mRange = currentLang === 'ar' ? toArabicDigits(ev.masehiRange) : ev.masehiRange;
                     return `
@@ -7881,6 +7947,34 @@
         renderIndonesianHolidaysPills();
     };
 
+    window.__editKaldikId = null;
+    window.__resetKaldikEdit = function () {
+        window.__editKaldikId = null;
+        const b = document.getElementById('btnSaveKaldik');
+        if (b && b.dataset.orig) { b.innerHTML = b.dataset.orig; delete b.dataset.orig; }
+        const c = document.getElementById('btnCancelKaldikEdit'); if (c) c.remove();
+    };
+    window.editMasulCustomKaldik = function (id, ev) {
+        if (ev) ev.stopPropagation();
+        let saved = []; try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM_TAQWIM)) || []; } catch (e) {}
+        const it = saved.find(x => x.id === id); if (!it) return;
+        const drawer = document.getElementById('masulKaldikDrawerForm'); if (drawer) drawer.classList.remove('hidden');
+        window.__editKaldikId = id;
+        const set = (i, v) => { const e = document.getElementById(i); if (e) e.value = v; };
+        set('inpKaldikYear', it.academicYear || ''); set('inpKaldikSem', it.sem || 1); set('inpKaldikType', it.type || 'active');
+        set('inpKaldikStart', it.startIso || ''); set('inpKaldikEnd', it.endIso || ''); set('inpKaldikSingleTitle', it.rawTitle || it.titleId || '');
+        const b = document.getElementById('btnSaveKaldik'); if (!b) return;
+        if (!b.dataset.orig) b.dataset.orig = b.innerHTML;
+        b.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
+        if (!document.getElementById('btnCancelKaldikEdit')) {
+            const c = document.createElement('button'); c.type = 'button'; c.id = 'btnCancelKaldikEdit';
+            c.className = 'ml-2 text-xs font-extrabold text-rose-700 underline'; c.textContent = 'Batal edit';
+            c.onclick = () => { window.__resetKaldikEdit(); set('inpKaldikSingleTitle', ''); };
+            b.insertAdjacentElement('afterend', c);
+        }
+        b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
     window.saveMasulCustomKaldik = function() {
         const d = getCalDict();
         const academicYear = document.getElementById('inpKaldikYear')?.value.trim() || '1449 H / 2027-2028 M';
@@ -7916,8 +8010,8 @@
         const titleAr = autoTranslateKaldikTitle(rawTitle, 'ar');
         const titleEn = autoTranslateKaldikTitle(rawTitle, 'en');
 
-        saved.push({
-            id: 'cust_tq_' + Date.now(),
+        const kItem = {
+            id: window.__editKaldikId || ('cust_tq_' + Date.now()),
             academicYear,
             sem,
             type,
@@ -7930,7 +8024,10 @@
             titleAr,
             titleEn,
             isCustom: true
-        });
+        };
+        const kIdx = window.__editKaldikId ? saved.findIndex(x => x.id === window.__editKaldikId) : -1;
+        if (kIdx >= 0) { saved[kIdx] = kItem; } else { saved.push(kItem); }
+        window.__resetKaldikEdit();
 
         localStorage.setItem(STORAGE_KEY_CUSTOM_TAQWIM, JSON.stringify(saved));
         loadAndMergeCustomTaqwim();
@@ -8045,7 +8142,7 @@
                         </datalist>
                     </div>
                     <div class="flex justify-end pt-1">
-                        <button type="button" onclick="saveMasulCustomKaldik()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-5 py-2.5 rounded-xl text-xs shadow transition flex items-center gap-1.5 cursor-pointer">
+                        <button type="button" id="btnSaveKaldik" onclick="saveMasulCustomKaldik()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-5 py-2.5 rounded-xl text-xs shadow transition flex items-center gap-1.5 cursor-pointer">
                             <i class="fa-solid fa-floppy-disk"></i>
                             <span>${d.btnSave}</span>
                         </button>
@@ -8074,8 +8171,8 @@
                 const typeLabel = currentLang === 'ar'
                     ? (ev.type === 'holiday' ? 'إجازة رسمية' : ev.type === 'exam' ? 'فترة الاختبارات' : `الفصل الدراسي ${toArabicDigits(ev.sem)}`)
                     : currentLang === 'en'
-                        ? (ev.type === 'holiday' ? 'CAMPUS HOLIDAY' : ev.type === 'exam' ? 'EXAM PERIOD' : `SEMESTER ${ev.sem}`)
-                        : (ev.type === 'holiday' ? 'LIBUR KAMPUS' : ev.type === 'exam' ? 'PEKAN UJIAN' : `SEMESTER ${ev.sem}`);
+                        ? (ev.type === 'holiday' ? 'CAMPUS HOLIDAY' : ev.type === 'exam' ? 'EXAM PERIOD' : (Number(ev.sem) === 2 ? 'EVEN SEMESTER' : Number(ev.sem) === 1 ? 'ODD SEMESTER' : 'ACADEMIC'))
+                        : (ev.type === 'holiday' ? 'LIBUR KAMPUS' : ev.type === 'exam' ? 'PEKAN UJIAN' : (Number(ev.sem) === 2 ? 'SEMESTER GENAP' : Number(ev.sem) === 1 ? 'SEMESTER GANJIL' : 'AKADEMIK'));
                 const evTitle = getTranslatedEventTitle(ev);
                 const mRange = currentLang === 'ar' ? toArabicDigits(ev.masehiRange) : ev.masehiRange;
                 const yrLabel = currentLang === 'ar' ? toArabicDigits(ev.academicYear || '1448 H') : (ev.academicYear || '1448 H / 2026-2027 M');
@@ -8087,6 +8184,7 @@
                             <div class="flex items-center gap-1">
                                 <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isSelected ? 'bg-olive-800 text-cream-200' : 'bg-cream-100 text-olive-700'}">${yrLabel}</span>
                                 ${ev.isCustom ? `
+                                    <button type="button" title="Edit" onclick="editMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white flex items-center justify-center text-[10px] transition"><i class="fa-solid fa-pen"></i></button>
                                     <button type="button" title="${d.delTitle}" onclick="deleteMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center justify-center text-[10px] transition">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
@@ -8346,7 +8444,7 @@ window.openMemberPhotoPopup = function () {
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
   const hA = {}, hM = {}, hK = {};
-  const rerender = () => run(['recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange'], 250, hA);
+  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar'], 250, hA);
   const rerenderMembers = () => run(['renderAnggotaDirectory','renderExactStrukturalChart'], 250, hM);
   const rerenderKas = () => run(['renderKasSpreadsheet'], 250, hK);
 
