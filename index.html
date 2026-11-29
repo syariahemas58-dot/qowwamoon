@@ -8342,12 +8342,22 @@
   const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
   let kasMsg = '', kasSel = { key: '', name: '' };
   const REM_KEY = 'qow_expenses_kasreminder_v1'; // awalan qow_expenses_ = boleh ditulis Bendahara (aturan Firebase)
+  const pageStart = Date.now();
+  const getRem = () => { try { const r = JSON.parse(localStorage.getItem(REM_KEY)); if (r && r.id && !r.stopped && r.ts && Date.now() - r.ts < 14 * 86400000) return r; } catch (e) {} return null; };
+  const fmtTgl = ts => new Date(ts).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function confirmSaved(okMsg) {
+    setTimeout(() => {
+      const ok = !(window.QOWSYNC && QOWSYNC.isSynced) || QOWSYNC.isSynced(REM_KEY);
+      toast(ok ? okMsg : 'Belum tersimpan ke server. Pastikan kamu masuk sebagai Bendahara dan terhubung internet, lalu coba lagi.', ok ? undefined : 'error');
+      try { window.renderKasRekap(); } catch (e) {}
+    }, 2500);
+  }
   window.renderKasRekap = function () {
     const panel = $('bendaharaExclusivePanel'); if (!panel) return;
     let box = $('kasRekapBox');
     if (!box) {
       box = document.createElement('div'); box.id = 'kasRekapBox'; box.className = 'bg-white p-4 rounded-2xl border border-olive-300 mb-4'; panel.insertBefore(box, panel.firstChild);
-      box.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'copy') copyText(kasMsg); if (b.dataset.act === 'send') sendKasReminder(); };
+      box.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'copy') copyText(kasMsg); if (b.dataset.act === 'send') sendKasReminder(); if (b.dataset.act === 'stop') stopKasReminder(); };
       box.onchange = e => { if (e.target && e.target.id === 'kasRekapMonth') { window.__kasUpTo = e.target.value; window.renderKasRekap(); } };
     }
     const yr = Number(activeKasYear), months = getKasMonthsForYear(yr), now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
@@ -8356,36 +8366,55 @@
     const iSel = window.__kasUpTo ? months.findIndex(m => m.key === window.__kasUpTo) : -1;
     const idx = iSel >= 0 ? iSel : Math.max(iPaid, iCur, 0), mo = months[idx], bln = BLN[mn(mo.key)];
     kasSel = { key: mo.key, name: bln };
-    const unpaid = students.filter(s => !s[mo.key]).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const unpaid = students.filter(s => !s[mo.key]); // urutan sesuai nomor absen
     kasMsg = 'Rekap kas bulan ' + bln + ' ' + yr + ' (' + rp(MONTHLY_FEE) + ' / bulan)\n' +
-      (unpaid.length ? 'Belum membayar (' + unpaid.length + ' orang):\n' + unpaid.map((s, i) => (i + 1) + '. ' + s.name).join('\n') + '\nMohon segera menyerahkan kepada Bendahara. Jazakumullahu khairan.' : 'Alhamdulillah, semua sudah membayar.');
+      (unpaid.length ? 'Belum membayar (' + unpaid.length + ' orang):\n' + unpaid.map(s => s.id + '. ' + s.name).join('\n') + '\nMohon segera menyerahkan kepada Bendahara. Jazakumullahu khairan.' : 'Alhamdulillah, semua sudah membayar.');
+    const rem = getRem();
+    const remInfo = rem ? '<span class="font-bold text-olive-800">Pengingat aktif</span> sampai bulan ' + BLN[mn(rem.upTo)] + ' ' + rem.year + ' • dikirim ' + fmtTgl(rem.ts) + ' <button type="button" data-act="stop" class="ml-1 underline font-extrabold text-rose-700">Hentikan</button>' : 'Belum ada pengingat aktif.';
     const sel = '<select id="kasRekapMonth" class="border border-olive-300 rounded-lg px-2 py-1 text-xs font-bold bg-white">' + months.map(m => '<option value="' + m.key + '"' + (m.key === mo.key ? ' selected' : '') + '>' + BLN[mn(m.key)] + '</option>').join('') + '</select>';
     box.innerHTML = '<div class="font-extrabold text-olive-900 text-sm mb-2"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Kas ' + yr + '</div>' +
       '<div class="flex items-center gap-2 mb-2 text-xs font-bold text-olive-800">Bulan: ' + sel + '<span class="ml-auto text-olive-600">' + unpaid.length + ' dari ' + students.length + ' belum membayar</span></div>' +
-      (unpaid.length ? '<div class="max-h-44 overflow-y-auto rounded-xl bg-cream-100 p-2 text-xs text-olive-900 mb-2">' + unpaid.map((s, i) => '<div class="py-0.5">' + (i + 1) + '. ' + esc(s.name) + '</div>').join('') + '</div>' : '<p class="text-xs text-olive-600 mb-2">Alhamdulillah, semua sudah membayar bulan ' + bln + '.</p>') +
+      (unpaid.length ? '<div class="max-h-44 overflow-y-auto rounded-xl bg-cream-100 p-2 text-xs text-olive-900 mb-2">' + unpaid.map(s => '<div class="py-0.5">' + esc(s.id) + '. ' + esc(s.name) + '</div>').join('') + '</div>' : '<p class="text-xs text-olive-600 mb-2">Alhamdulillah, semua sudah membayar bulan ' + bln + '.</p>') +
       '<div class="grid grid-cols-2 gap-2"><button type="button" data-act="copy" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2 rounded-xl text-xs transition"><i class="fa-regular fa-copy"></i> Salin rekap untuk grup</button>' +
       '<button type="button" data-act="send" class="bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white font-extrabold py-2 rounded-xl text-xs transition"><i class="fa-solid fa-bell"></i> Kirim pengingat ke Thullab</button></div>' +
-      '<p class="text-[10px] text-olive-600 mt-2">Pengingat muncul sebagai popup saat Thullab yang belum membayar membuka web.</p>';
+      '<p class="text-[10px] text-olive-600 mt-2">' + remInfo + '<br>Pengingat muncul sebagai popup (sekali sehari) dan kartu di Beranda bagi Thullab yang belum membayar, sampai lunas atau kamu hentikan. Otomatis berhenti setelah 14 hari.</p>';
   };
   function sendKasReminder() {
     if (!kasSel.key) return;
     if (!confirm('Kirim pengingat kas sampai bulan ' + kasSel.name + ' kepada Thullab yang belum membayar? Pengingat muncul saat mereka membuka web.')) return;
     localStorage.setItem(REM_KEY, JSON.stringify({ id: 'r' + Date.now(), year: Number(activeKasYear), upTo: kasSel.key, ts: Date.now() }));
-    toast('Pengingat dikirim. Akan muncul saat Thullab yang belum membayar membuka web.');
+    toast('Mengirim pengingat…'); confirmSaved('Pengingat tersimpan di server dan aktif untuk Thullab yang belum membayar.');
   }
-  // popup pengingat untuk Thullab yang belum membayar
+  function stopKasReminder() {
+    const r = getRem(); if (!r || !confirm('Hentikan pengingat kas yang sedang aktif?')) return;
+    localStorage.setItem(REM_KEY, JSON.stringify({ id: r.id, stopped: true, ts: Date.now() }));
+    confirmSaved('Pengingat dihentikan.');
+  }
+  // popup (sekali sehari) + kartu tetap di Beranda untuk Thullab yang belum membayar
+  function remCard(text) {
+    const sec = $('sec-beranda'); if (!sec) return;
+    let c = $('kasRemCard');
+    if (!c) { c = document.createElement('div'); c.id = 'kasRemCard'; sec.insertBefore(c, sec.firstChild); }
+    c.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + CREAM + ';color:' + INK + ';border:1px solid ' + GREEN + ';border-radius:16px;padding:12px 14px;margin-bottom:16px';
+    c.innerHTML = '<i class="fa-solid fa-bell" style="margin-top:3px;color:' + GREEN + '"></i><div style="flex:1;font-weight:700;font-size:13px;line-height:1.5"></div>';
+    c.children[1].textContent = text;
+  }
   window.renderKasReminderPopup = function () {
-    let r = null; try { r = JSON.parse(localStorage.getItem(REM_KEY)); } catch (e) {}
-    if (!r || !r.id || localStorage.getItem('qow_kasrem_seen') === r.id || $('kasRemPopup')) return;
-    if (typeof accessMode === 'undefined' || accessMode !== 'thullab' || typeof loggedInStudentId === 'undefined' || loggedInStudentId == null) return;
+    const clear = () => { const c = $('kasRemCard'); if (c) c.remove(); };
+    const r = getRem(); if (!r) return clear();
+    if (typeof accessMode === 'undefined' || accessMode !== 'thullab' || typeof loggedInStudentId === 'undefined' || loggedInStudentId == null) return clear();
+    if (window.QOWSYNC && QOWSYNC.ready && !QOWSYNC.ready() && Date.now() - pageStart < 8000) return; // tunggu data kas dimuat
     const me = students.find(s => String(s.id) === String(loggedInStudentId)); if (!me) return;
-    const months = getKasMonthsForYear(r.year), i = months.findIndex(m => m.key === r.upTo); if (i < 0) return;
-    const un = months.slice(0, i + 1).filter(m => !me[m.key]);
-    if (!un.length) { localStorage.setItem('qow_kasrem_seen', r.id); return; }
+    const months = getKasMonthsForYear(r.year), i = months.findIndex(m => m.key === r.upTo); if (i < 0) return clear();
+    const un = months.slice(0, i + 1).filter(m => !me[m.key]); if (!un.length) return clear();
+    const text = 'Kas kelas bulan ' + un.map(m => BLN[mn(m.key)]).join(', ') + ' ' + r.year + ' belum tercatat (' + un.length + ' bulan, ' + rp(un.length * MONTHLY_FEE) + '). Mohon diserahkan kepada Bendahara.';
+    remCard(text);
+    const stamp = r.id + '|' + localTodayIso();
+    if (localStorage.getItem('qow_kasrem_day') === stamp || $('kasRemPopup')) return;
     const d = document.createElement('div'); d.id = 'kasRemPopup'; d.style.cssText = OV;
     d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bell"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px">Pengingat Kas dari Bendahara</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">Oke, mengerti</button></div>';
-    d.querySelector('[data-b]').textContent = "Assalamu'alaikum " + me.name + '. Kas kelas bulan ' + un.map(m => BLN[mn(m.key)]).join(', ') + ' ' + r.year + ' belum tercatat (' + un.length + ' bulan, ' + rp(un.length * MONTHLY_FEE) + '). Mohon diserahkan kepada Bendahara. Jazakallahu khairan.';
-    const close = () => { localStorage.setItem('qow_kasrem_seen', r.id); d.remove(); };
+    d.querySelector('[data-b]').textContent = "Assalamu'alaikum " + me.name + '. ' + text + ' Jazakallahu khairan.';
+    const close = () => { localStorage.setItem('qow_kasrem_day', stamp); d.remove(); };
     d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
     document.body.appendChild(d);
   };
@@ -8759,7 +8788,7 @@ window.openMemberPhotoPopup = function () {
     if (!ok) toast('Password salah.');
     return ok;
   }
-  window.QOWSYNC = { verify, gate, keys: () => Object.keys(S).concat([STU]), isPengurus: () => em() === EM.pengurus };
+  window.QOWSYNC = { verify, gate, keys: () => Object.keys(S).concat([STU]), isPengurus: () => em() === EM.pengurus, ready: () => ready >= 3, isSynced: k => last[k] === localStorage.getItem(k) };
   if (!ON) return;
 
   (async () => {
@@ -8780,7 +8809,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 29-11-r4</div>
-<script>console.info('Qowwamoon build 29-11-r4');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 30-11-r5</div>
+<script>console.info('Qowwamoon build 30-11-r5');</script>
 </body>
 </html>
