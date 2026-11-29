@@ -6412,7 +6412,7 @@
                         textToCopy = `📋 *كشف الغياب لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n📚 الساعة ${activeSaahLabel}: ${activeMadName}\n\nالحمد لله، لا يوجد غياب (حضر جميع الـ ٥٢ طالباً).`;
                     } else {
                         const lines = ghoibThisSession.map((st, idx) => `${toArabicDigits(idx + 1)}. ${formatStudentNameForCopy(st)}`);
-                        textToCopy = `📋 *قائمة الغائبين لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n📚 الساعة ${activeSaahLabel}: ${activeMadName}\n👥 عدد الغائبين: ${toArabicDigits(ghoibThisSession.length)} طلاب\n\n${lines.join('\n')}`;
+                        textToCopy = `📋 *أسماء الغائبين لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n📚 الساعة ${activeSaahLabel}: ${activeMadName}\n👥 عدد الغائبين: ${toArabicDigits(ghoibThisSession.length)} طلاب\n\n${lines.join('\n')}`;
                     }
                 } else if (currentLang === 'en') {
                     if (ghoibThisSession.length === 0) {
