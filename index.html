@@ -1215,7 +1215,7 @@
             </div>
             <div>
                 <h2 class="text-xl sm:text-2xl font-extrabold text-olive-900" data-i18n="shortcutPageTitle">Shortcut & Link Resmi Akademik</h2>
-                <p class="text-xs text-olive-600" data-i18n="shortcutPageSub">Pintasan cepat ke portal nilai IMAMU, cek IPK tanpa RSA, channel Telegram kelas, dan Google Drive.</p>
+                <p class="text-xs text-olive-600" data-i18n="shortcutPageSub">Pintasan cepat ke portal nilai IMAMU, cek IPK tanpa RSA, channel Telegram kelas, YouTube, dan Google Drive.</p>
             </div>
             <div id="shortcutCardsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </section>
@@ -2055,7 +2055,7 @@
                 bankSoalPageTitle: "Bank Soal & Arsip Muqarrar (Mustawa 1 — 8)",
                 bankSoalPageSub: "Pilih tingkat Mustawa dan Mata Kuliah (Maddah) untuk membuka soal-soal ujian, foto/PDF latihan, diktat dakatir, dan rekaman syarah.",
                 shortcutPageTitle: "Shortcut & Link Resmi Akademik",
-                shortcutPageSub: "Pintasan cepat ke portal nilai IMAMU, cek IPK tanpa RSA, channel Telegram kelas, dan Google Drive.",
+                shortcutPageSub: "Pintasan cepat ke portal nilai IMAMU, cek IPK tanpa RSA, channel Telegram kelas, YouTube, dan Google Drive.",
                 galeriMediaBadge: "Divisi Media — Koordinator: Rizki Putra Aning",
                 galeriPageTitle: "Our Gallery — Dokumentasi Rijal Qowwamoon",
                 galeriPageSub: "Seluruh foto dan video kegiatan angkatan disimpan terpusat di Google Drive Dokumentasi Kelas agar resolusi tetap jernih dan memori HP tetap hemat.",
@@ -2319,7 +2319,7 @@
                 bankSoalPageTitle: "بنك الأسئلة وأرشيف المقررات (المستوى ١ — ٨)",
                 bankSoalPageSub: "اختر المستوى والمادة الدراسية لفتح أسئلة الاختبارات والملخصات والمقررات.",
                 shortcutPageTitle: "الروابط الأكاديمية الرسمية الهامة",
-                shortcutPageSub: "وصول سريع لبوابة نتائج الجامعة، الاستعلام عن المعدل، وقنوات التليجرام.",
+                shortcutPageSub: "وصول سريع لبوابة نتائج الجامعة، الاستعلام عن المعدل، وقنوات التليجرام ويوتيوب.",
                 galeriMediaBadge: "القسم الإعلامي — المنسق: رزقي فترا أنينج",
                 galeriPageTitle: "معرض الصور — توثيق رجال قوامون",
                 galeriPageSub: "جميع صور وفيديوهات أنشطة الدفعة محفوظة في جوجل درايف بجودة عالية.",
@@ -2583,7 +2583,7 @@
                 bankSoalPageTitle: "Question Bank & Muqarrar Archive (Mustawa 1 — 8)",
                 bankSoalPageSub: "Select Mustawa level and Subject (Maddah) to access past exams, summaries, and recordings.",
                 shortcutPageTitle: "Official Academic Shortcuts & Links",
-                shortcutPageSub: "Quick access to IMAMU grade portal, GPA check without RSA, Telegram channels, and Google Drive.",
+                shortcutPageSub: "Quick access to IMAMU grade portal, GPA check without RSA, Telegram channels, YouTube, and Google Drive.",
                 galeriMediaBadge: "Media Division — Coordinator: Rizki Putra Aning",
                 galeriPageTitle: "Our Gallery — Rijal Qowwamoon Documentation",
                 galeriPageSub: "All batch photos and videos are stored centrally in Google Drive to keep full resolution and save phone storage.",
@@ -3215,6 +3215,12 @@
                 desc: { id: "Folder muqorror Syariah LIPIA", ar: "مجلد مقررات الشريعة بمعهد ليبيا", en: "LIPIA Sharia Muqarrar Folder" },
                 url: "https://drive.google.com/drive/folders/1Wy0I27ED7S13EEboYiHZjRW0-6Iwn7AU",
                 customLogo: "shariaktive"
+            },
+            {
+                title: { id: "YouTube Kelas Qowwamoon", ar: "قناة قوامون على يوتيوب", en: "Qowwamoon Class YouTube" },
+                desc: { id: "Channel YouTube resmi kelas Qowwamoon", ar: "القناة الرسمية لفصل قوامون على يوتيوب", en: "Official Qowwamoon class YouTube channel" },
+                url: "https://www.youtube.com/@qowwamoon",
+                icon: "fa-brands fa-youtube"
             }
         ];
 
@@ -7566,11 +7572,10 @@
             if (!ev.academicYear) ev.academicYear = '1448 H / 2026-2027 M';
             if (!ev.titleEn) ev.titleEn = defaultEnMap[ev.titleId] || autoTranslateKaldikTitle(ev.titleId, 'en');
         });
-        for (let i = taqwimDirosiEvents.length - 1; i >= 0; i--) {
-            if (taqwimDirosiEvents[i].isCustom) {
-                taqwimDirosiEvents.splice(i, 1);
-            }
-        }
+        if (!window.__baseTaqwim) window.__baseTaqwim = taqwimDirosiEvents.filter(e => !e.isCustom).map(e => ({ ...e }));
+        const overridden = new Set(saved.filter(x => x.overrideOf).map(x => x.overrideOf));
+        taqwimDirosiEvents.length = 0;
+        window.__baseTaqwim.forEach(e => { if (!overridden.has(e.id)) taqwimDirosiEvents.push({ ...e }); });
         saved.forEach(item => {
             const rawName = item.rawTitle || item.titleId || '';
             taqwimDirosiEvents.push({
@@ -7582,6 +7587,7 @@
                 isCustom: true
             });
         });
+        taqwimDirosiEvents.sort((x, y) => String(x.startIso).localeCompare(String(y.startIso)));
     }
 
     function getCalDict() {
@@ -7957,7 +7963,7 @@
     window.editMasulCustomKaldik = function (id, ev) {
         if (ev) ev.stopPropagation();
         let saved = []; try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM_TAQWIM)) || []; } catch (e) {}
-        const it = saved.find(x => x.id === id); if (!it) return;
+        const it = saved.find(x => x.id === id) || taqwimDirosiEvents.find(x => x.id === id); if (!it) return;
         const drawer = document.getElementById('masulKaldikDrawerForm'); if (drawer) drawer.classList.remove('hidden');
         window.__editKaldikId = id;
         const set = (i, v) => { const e = document.getElementById(i); if (e) e.value = v; };
@@ -8011,7 +8017,7 @@
         const titleEn = autoTranslateKaldikTitle(rawTitle, 'en');
 
         const kItem = {
-            id: window.__editKaldikId || ('cust_tq_' + Date.now()),
+            id: (window.__editKaldikId && !String(window.__editKaldikId).startsWith('base_tq_')) ? window.__editKaldikId : ('cust_tq_' + Date.now()),
             academicYear,
             sem,
             type,
@@ -8026,6 +8032,8 @@
             isCustom: true
         };
         const kIdx = window.__editKaldikId ? saved.findIndex(x => x.id === window.__editKaldikId) : -1;
+        const baseId = String(window.__editKaldikId || '').startsWith('base_tq_') ? window.__editKaldikId : null;
+        if (baseId) kItem.overrideOf = baseId; else if (kIdx >= 0 && saved[kIdx].overrideOf) kItem.overrideOf = saved[kIdx].overrideOf;
         if (kIdx >= 0) { saved[kIdx] = kItem; } else { saved.push(kItem); }
         window.__resetKaldikEdit();
 
@@ -8183,9 +8191,8 @@
                             <span class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded border ${isSelected ? 'bg-cream-200 text-olive-900 border-cream-300' : badgeStyle}">${typeLabel}</span>
                             <div class="flex items-center gap-1">
                                 <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isSelected ? 'bg-olive-800 text-cream-200' : 'bg-cream-100 text-olive-700'}">${yrLabel}</span>
-                                ${ev.isCustom ? `
-                                    <button type="button" title="Edit" onclick="editMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white flex items-center justify-center text-[10px] transition"><i class="fa-solid fa-pen"></i></button>
-                                    <button type="button" title="${d.delTitle}" onclick="deleteMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center justify-center text-[10px] transition">
+                                <button type="button" title="Edit" onclick="editMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white flex items-center justify-center text-[10px] transition"><i class="fa-solid fa-pen"></i></button>
+                                ${ev.isCustom ? `<button type="button" title="${d.delTitle}" onclick="deleteMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center justify-center text-[10px] transition">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 ` : ''}
