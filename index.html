@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="id" dir="ltr" class="scroll-smooth">
 <head>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#607456">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Qowwamoon">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>QOWWAMOON — Beyond the Moon, Being Qowwamoon</title>
@@ -1544,7 +1550,7 @@
                             <div id="adminBankFilesPreview" class="flex flex-wrap gap-1.5 pt-1.5"></div>
                         </div>
                     </div>
-                    <button type="button" onclick="adminSaveBankSoalItem()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
+                    <button type="button" id="adminBankSubmitBtn" onclick="adminSaveBankSoalItem()" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold px-4 py-2.5 rounded-xl shadow transition">
                         + Simpan ke Bank Soal
                     </button>
                 </div>
@@ -7190,6 +7196,7 @@
                         <span class="font-extrabold text-olive-900 block mt-0.5 truncate">${item.title}</span>
                         <span class="text-[10px] text-olive-600">${item.cat || ''} ${item.fileName ? `(${item.fileName})` : ''}</span>
                     </div>
+                    <button type="button" onclick="adminEditBankSoalItem(${idx})" class="bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] mr-1 shrink-0 transition"><i class="fa-solid fa-pen"></i> Edit</button>
                     <button type="button" onclick="adminDeleteBankSoalItem(${idx})" class="bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white font-extrabold px-2.5 py-1.5 rounded-xl text-[11px] transition shrink-0">
                         <i class="fa-solid fa-trash"></i> Hapus
                     </button>
@@ -7248,6 +7255,25 @@
             const cat = document.getElementById('adminBankCatInput').value.trim() || "Bank Soal";
             const title = document.getElementById('adminBankTitleInput').value.trim();
             const url = document.getElementById('adminBankUrlInput').value.trim();
+            if (window.__bankEditId) {
+                const bIdx = customBankSoal.findIndex(b => b.id === window.__bankEditId);
+                if (bIdx >= 0) {
+                    if (!title) { showToast("Masukkan judul soal / materi terlebih dahulu.", "error"); return; }
+                    const old = customBankSoal[bIdx];
+                    const upd = { ...old, mustawa, maddah, cat, title };
+                    if (tempAdminBankFiles.length > 0) { const f0 = tempAdminBankFiles[0]; upd.fileName = f0.name; upd.fileType = f0.type; upd.dataUrl = f0.dataUrl; delete upd.url; }
+                    else if (!old.dataUrl) { if (!url) { showToast("Masukkan Link URL atau pilih file (Foto/PDF) untuk diunggah.", "error"); return; } upd.url = url; }
+                    customBankSoal[bIdx] = upd;
+                    window.__resetBankEdit();
+                    tempAdminBankFiles = []; renderTempAdminBankFilesPreview();
+                    ['adminBankTitleInput', 'adminBankUrlInput', 'adminBankCatInput'].forEach(i => { const e = document.getElementById(i); if (e) e.value = ''; });
+                    const fi = document.getElementById('adminBankFileInput'); if (fi) fi.value = '';
+                    selectedMustawa = mustawa; selectedMaddah = maddah;
+                    saveState(); renderBankSoalAndShortcuts(); renderAdminBankSoalEditor();
+                    showToast("Item Bank Soal berhasil diperbarui!");
+                    return;
+                }
+            }
 
             if (!title) {
                 showToast("Masukkan judul soal / materi terlebih dahulu.", "error");
@@ -8219,6 +8245,151 @@
 </script>
 <!-- ================= AKHIR SINKRONISASI KALENDER BERANDA & KALDIK MAS'UL ================= -->
 
+<!-- ===== FITUR TAMBAHAN: PENGUMUMAN, CADANGAN, REKAP KAS, EDIT BANK SOAL, PWA ===== -->
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const toast = (m, t) => { try { showToast(m, t); } catch (e) {} };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const GREEN = '#607456', CREAM = '#f4efe0', INK = '#2d3b28';
+  const OV = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99998;display:flex;align-items:center;justify-content:center;padding:16px';
+  const BTN = 'padding:8px 14px;border-radius:10px;font-weight:700;font-size:13px;';
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); }
+    catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e2) {} a.remove(); }
+    toast('Pesan disalin');
+  }
+
+  // ---------- Edit Bank Soal ----------
+  window.__bankEditId = null;
+  window.__resetBankEdit = function () {
+    window.__bankEditId = null;
+    const b = $('adminBankSubmitBtn'); if (b && b.dataset.orig) { b.innerHTML = b.dataset.orig; delete b.dataset.orig; }
+    const c = $('adminBankCancelEdit'); if (c) c.remove();
+  };
+  window.adminEditBankSoalItem = function (idx) {
+    const it = customBankSoal[idx]; if (!it) return;
+    window.__bankEditId = it.id;
+    const set = (id, v) => { const e = $(id); if (e) e.value = v; };
+    set('adminBankMustawaSelect', it.mustawa); set('adminBankMaddahSelect', it.maddah);
+    set('adminBankCatInput', it.cat || ''); set('adminBankTitleInput', it.title || ''); set('adminBankUrlInput', it.url || '');
+    tempAdminBankFiles = []; try { renderTempAdminBankFilesPreview(); } catch (e) {}
+    const b = $('adminBankSubmitBtn'); if (!b) return;
+    if (!b.dataset.orig) b.dataset.orig = b.innerHTML;
+    b.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
+    if (!$('adminBankCancelEdit')) {
+      const c = document.createElement('button'); c.type = 'button'; c.id = 'adminBankCancelEdit';
+      c.className = 'ml-2 text-xs font-extrabold text-rose-700 underline'; c.textContent = 'Batal edit';
+      c.onclick = () => { window.__resetBankEdit(); set('adminBankTitleInput', ''); set('adminBankUrlInput', ''); set('adminBankCatInput', ''); };
+      b.insertAdjacentElement('afterend', c);
+    }
+    b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // ---------- Pengumuman ----------
+  const getAnn = () => { try { return JSON.parse(localStorage.getItem('qow_announcement_v1')) || {}; } catch (e) { return {}; } };
+  window.renderAnnouncement = function () {
+    const sec = $('sec-beranda'); if (!sec) return;
+    let box = $('annBanner'); const a = getAnn();
+    if (!a.text || localStorage.getItem('qow_ann_dismissed') === a.id) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'annBanner'; sec.insertBefore(box, sec.firstChild); }
+    box.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + GREEN + ';color:' + CREAM + ';border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)';
+    box.innerHTML = '<i class="fa-solid fa-bullhorn" style="margin-top:3px"></i><div style="flex:1;font-weight:700;font-size:14px;white-space:pre-line;line-height:1.5"></div><button type="button" aria-label="Tutup" style="background:none;border:0;color:' + CREAM + ';font-size:22px;line-height:1;cursor:pointer">×</button>';
+    box.children[1].textContent = a.text;
+    box.children[2].onclick = () => { localStorage.setItem('qow_ann_dismissed', a.id); box.remove(); };
+  };
+  function saveAnn(text) {
+    localStorage.setItem('qow_announcement_v1', JSON.stringify({ id: 'a' + Date.now(), text, ts: Date.now() }));
+    window.renderAnnouncement(); toast(text ? 'Pengumuman dipasang.' : 'Pengumuman dihapus.');
+  }
+  function openAnn() {
+    const d = document.createElement('div'); d.style.cssText = OV;
+    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%;font-family:sans-serif"><div style="font-weight:800;margin-bottom:8px;color:' + INK + '">Pengumuman untuk Beranda</div><textarea maxlength="600" rows="5" placeholder="Tulis pengumuman…" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;border-radius:10px;font-size:14px"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button data-a="x" style="' + BTN + 'border:1px solid #bbb;background:#fff;color:' + INK + '">Batal</button><button data-a="del" style="' + BTN + 'border:1px solid #c0392b;background:#fff;color:#c0392b">Hapus</button><button data-a="ok" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff">Pasang</button></div></div>';
+    const ta = d.querySelector('textarea'); ta.value = getAnn().text || '';
+    d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (e.target === d || a === 'x') return d.remove(); if (a === 'ok') { saveAnn(ta.value.trim()); d.remove(); } if (a === 'del') { saveAnn(''); d.remove(); } };
+    document.body.appendChild(d); ta.focus();
+  }
+
+  // ---------- Cadangan data ----------
+  function downloadBackup() {
+    const keys = (window.QOWSYNC && QOWSYNC.keys) ? QOWSYNC.keys() : [], data = {};
+    keys.forEach(k => {
+      let v = localStorage.getItem(k); if (v === null) return;
+      if (k === 'qow_students_2027_v1') { try { v = JSON.stringify(JSON.parse(v).map(({ roqm, role, ...r }) => r)); } catch (e) {} }
+      data[k] = v;
+    });
+    const blob = new Blob([JSON.stringify({ app: 'qowwamoon', exportedAt: new Date().toISOString(), data })], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cadangan-qowwamoon-' + localTodayIso() + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Cadangan diunduh. Simpan file ini di tempat pribadimu.');
+  }
+
+  // ---------- Alat pengurus (tombol melayang) ----------
+  const tools = document.createElement('div');
+  tools.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9990;display:none;flex-direction:column;gap:8px;align-items:flex-end';
+  const mk = (icon, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<i class="' + icon + '"></i> ' + text; b.style.cssText = 'background:' + GREEN + ';color:' + CREAM + ';border:0;border-radius:999px;padding:9px 14px;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer'; b.onclick = fn; return b; };
+  tools.append(mk('fa-solid fa-bullhorn', 'Pengumuman', openAnn), mk('fa-solid fa-download', 'Cadangkan data', downloadBackup));
+  document.body.appendChild(tools);
+  setInterval(() => {
+    let ok = false;
+    try { ok = !!(window.QOWSYNC && QOWSYNC.isPengurus && QOWSYNC.isPengurus()) && (typeof isAdminEditorUnlocked === 'undefined' || !!isAdminEditorUnlocked); } catch (e) {}
+    tools.style.display = ok ? 'flex' : 'none';
+  }, 1000);
+
+  // ---------- Rekap kas Bendahara ----------
+  const BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const mn = k => Number(String(k).replace(/^y28_/, '').replace('m', ''));
+  const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
+  let kasMsgs = [];
+  window.renderKasRekap = function () {
+    const panel = $('bendaharaExclusivePanel'); if (!panel) return;
+    let box = $('kasRekapBox');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'kasRekapBox'; box.className = 'bg-white p-4 rounded-2xl border border-olive-300 mb-4'; panel.insertBefore(box, panel.firstChild);
+      box.onclick = e => { const b = e.target.closest('[data-i]'); if (b && kasMsgs[b.dataset.i]) copyText(kasMsgs[b.dataset.i]); };
+    }
+    const yr = Number(activeKasYear), months = getKasMonthsForYear(yr), now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
+    const due = months.filter(m => yr < cy || (yr === cy && mn(m.key) <= cm));
+    const head = '<div class="font-extrabold text-olive-900 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Tunggakan Kas ' + yr + '</div><p class="text-[10px] text-olive-600 mb-2">Hanya terlihat oleh Bendahara. Kirim pengingat secara pribadi, jangan di grup.</p>';
+    if (!due.length) { box.innerHTML = head + '<p class="text-xs text-olive-600">Belum ada bulan yang jatuh tempo untuk tahun ini.</p>'; return; }
+    const ref = due[due.length - 1], refName = BLN[mn(ref.key)];
+    const rows = students.map(s => ({ s, un: due.filter(m => !s[m.key]) })).filter(r => r.un.length).sort((a, b) => b.un.length - a.un.length || String(a.s.name).localeCompare(String(b.s.name)));
+    const total = rows.reduce((a, r) => a + r.un.length * MONTHLY_FEE, 0), belumRef = students.filter(s => !s[ref.key]).length;
+    kasMsgs = ["Assalamu'alaikum warahmatullahi wabarakatuh.\nPengingat kas kelas Qowwamoon: iuran bulan " + refName + ' ' + yr + ' sebesar ' + rp(MONTHLY_FEE) + ' per anggota. Bagi yang belum membayar, mohon segera menyerahkan kepada Bendahara. Jazakumullahu khairan.'];
+    let list = '';
+    rows.forEach(r => {
+      const i = kasMsgs.push("Assalamu'alaikum " + r.s.name + '. Pengingat kas kelas Qowwamoon: tunggakan ' + r.un.length + ' bulan (' + r.un.map(m => BLN[mn(m.key)]).join(', ') + ') sebesar ' + rp(r.un.length * MONTHLY_FEE) + '. Mohon diselesaikan ke Bendahara ya. Jazakallahu khairan.') - 1;
+      list += '<div class="flex items-center justify-between gap-2 py-1.5 border-t border-olive-100 text-xs"><div class="min-w-0"><span class="font-extrabold text-olive-900 block truncate">' + esc(r.s.name) + '</span><span class="text-[10px] text-olive-600">' + r.un.length + ' bulan • ' + rp(r.un.length * MONTHLY_FEE) + '</span></div><button type="button" data-i="' + i + '" class="shrink-0 bg-olive-100 hover:bg-[#607456] text-[#607456] hover:text-white font-extrabold px-2.5 py-1 rounded-lg text-[10px] transition"><i class="fa-regular fa-copy"></i> Salin pesan</button></div>';
+    });
+    box.innerHTML = head +
+      '<div class="grid grid-cols-3 gap-2 text-center mb-2"><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-sm">' + belumRef + '</div><div class="text-[9px] text-olive-600">Belum bayar ' + refName + '</div></div><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-sm">' + rows.length + '</div><div class="text-[9px] text-olive-600">Punya tunggakan</div></div><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-[11px]">' + rp(total) + '</div><div class="text-[9px] text-olive-600">Total tunggakan</div></div></div>' +
+      '<button type="button" data-i="0" class="w-full bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2 rounded-xl text-xs mb-1 transition"><i class="fa-regular fa-copy"></i> Salin pengingat umum (tanpa nama)</button>' +
+      (rows.length ? list : '<p class="text-xs text-olive-600 mt-2">Semua Thullab sudah lunas sampai ' + refName + ' ' + yr + '. Alhamdulillah.</p>');
+  };
+  const rks = window.renderKasSpreadsheet;
+  window.renderKasSpreadsheet = function () { const r = rks.apply(this, arguments); try { window.renderKasRekap(); } catch (e) {} return r; };
+  const tbe = window.toggleBendaharaEditMode;
+  window.toggleBendaharaEditMode = async function () { const r = await tbe.apply(this, arguments); try { window.renderKasRekap(); } catch (e) {} return r; };
+
+  // ---------- Pasang sebagai aplikasi (PWA) ----------
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('load', () => { window.renderAnnouncement(); });
+  const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  let dip = null, pill = null;
+  function showPill(text, fn) {
+    if (pill || standalone() || localStorage.getItem('qow_pwa_dismissed') === '1') return;
+    pill = document.createElement('div');
+    pill.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:9989;display:flex;align-items:center;gap:6px;background:' + GREEN + ';color:' + CREAM + ';border-radius:999px;padding:8px 8px 8px 14px;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,.25)';
+    const t = document.createElement('button'); t.type = 'button'; t.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i> ' + text; t.style.cssText = 'background:none;border:0;color:inherit;font:inherit;cursor:pointer'; t.onclick = fn;
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Tutup'); x.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:0 6px;cursor:pointer';
+    x.onclick = () => { localStorage.setItem('qow_pwa_dismissed', '1'); pill.remove(); };
+    pill.append(t, x); document.body.appendChild(pill);
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; showPill('Pasang aplikasi', async () => { dip.prompt(); try { await dip.userChoice; } catch (e2) {} if (pill) { pill.remove(); pill = null; } }); });
+  window.addEventListener('appinstalled', () => { if (pill) { pill.remove(); pill = null; } });
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) window.addEventListener('load', () => showPill('Pasang di layar utama', () => alert('Di iPhone/iPad (Safari): ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".')));
+})();
+</script>
 <!-- ===== POPUP FOTO PROFIL ===== -->
 <script>
 window.openMemberPhotoPopup = function () {
@@ -8439,7 +8610,8 @@ window.openMemberPhotoPopup = function () {
     qow_custom_banksoal_v1: v => customBankSoal = v, qow_expenses_2027_v1: v => expenses = v,
     qow_expenses_2028_v1: v => expenses2028 = v, qow_prev_year_income_2027_v1: v => prevYearIncome = Number(v) || 0,
     qow_prev_year_income_2028_v1: v => prevYearIncome2028 = Number(v) || 0, qow_maddah_att_v6: v => maddahAttendanceLogs = v,
-    qow_custom_taqwim_v2: () => {}
+    qow_custom_taqwim_v2: () => {},
+    qow_announcement_v1: () => {}
   };
   const last = {}, lastS = {}, lastK = {}, have = {}, haveS = {}, haveK = {};
   let db, fs, auth, am, ready = 0, applying = false, warned = false, rt, rm, rk;
@@ -8451,7 +8623,7 @@ window.openMemberPhotoPopup = function () {
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
   const hA = {}, hM = {}, hK = {};
-  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar'], 250, hA);
+  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar','renderAnnouncement'], 250, hA);
   const rerenderMembers = () => run(['renderAnggotaDirectory','renderExactStrukturalChart'], 250, hM);
   const rerenderKas = () => run(['renderKasSpreadsheet'], 250, hK);
 
@@ -8533,7 +8705,7 @@ window.openMemberPhotoPopup = function () {
     if (!ok) toast('Password salah.');
     return ok;
   }
-  window.QOWSYNC = { verify, gate };
+  window.QOWSYNC = { verify, gate, keys: () => Object.keys(S).concat([STU]), isPengurus: () => em() === EM.pengurus };
   if (!ON) return;
 
   (async () => {

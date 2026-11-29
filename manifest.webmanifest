@@ -1,0 +1,16 @@
+{
+  "name": "Qowwamoon — Portal Kelas",
+  "short_name": "Qowwamoon",
+  "description": "Portal kelas Qowwamoon: jadwal, tugas, absensi, kas, dan faedah harian.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF6F0",
+  "theme_color": "#607456",
+  "lang": "id",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
