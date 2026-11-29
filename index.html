@@ -8392,13 +8392,32 @@
   window.addEventListener('load', () => setTimeout(() => window.renderKasReminderPopup(), 1500));
   setInterval(() => { try { window.renderKasReminderPopup(); } catch (e) {} }, 4000);
 
-  // ---------- Popup bisa ditutup dengan mengetuk bagian luar ----------
-  const CLOSERS = { faedahReaderModal: 'closeFaedahReaderModal', memberProfileModal: 'closeMemberProfileModal', attachmentPreviewModal: 'closeAttachmentPreviewModal', philosophyModal: 'closePhilosophyModal', nahwuGroupsModal: 'closeNahwuGroupsModal', masulPasswordModal: 'closeMasulPasswordModal' };
+  // ---------- Popup bisa ditutup dengan mengetuk bagian luar (semua popup) ----------
+  const CLOSERS = { faedahReaderModal: 'closeFaedahReaderModal', memberProfileModal: 'closeMemberProfileModal', attachmentPreviewModal: 'closeAttachmentPreviewModal', philosophyModal: 'closePhilosophyModal', nahwuGroupsModal: 'closeNahwuGroupsModal', masulPasswordModal: 'closeMasulPasswordModal', adminScheduleEditorModal: 'closeAdminScheduleEditorModal' };
+  const SKIP = { entryGateOverlay: 1, sidebarOverlay: 1 };
+  const dirty = new Set();
   let downT = null, typing = false;
+  const covers = el => { const r = el.getBoundingClientRect(); return r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9; };
+  const isOverlay = el => { if (!el || el.nodeType !== 1 || SKIP[el.id]) return false; const cs = getComputedStyle(el); return cs.position === 'fixed' && cs.display !== 'none' && cs.visibility !== 'hidden' && covers(el); };
+  const overlayOf = t => { if (isOverlay(t)) return t; const p = t && t.parentElement; return (p && !t.children.length && isOverlay(p) && covers(t)) ? p : null; };
+  const overlayAbove = n => { for (let p = n; p && p !== document.body; p = p.parentElement) { if (p.nodeType === 1 && getComputedStyle(p).position === 'fixed' && covers(p)) return p; } return null; };
+  function closeFn(o) {
+    const fn = CLOSERS[o.id]; if (fn && typeof window[fn] === 'function') return () => window[fn]();
+    const b = [...o.querySelectorAll('[onclick]')].find(x => x.offsetParent !== null && /close/i.test(x.getAttribute('onclick') || '') && !/remove|delete|hapus/i.test(x.getAttribute('onclick') || ''));
+    return b ? () => b.click() : null;
+  }
   document.addEventListener('pointerdown', e => { downT = e.target; const ae = document.activeElement; typing = !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && e.target.contains && e.target.contains(ae)); }, true);
+  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { const o = overlayAbove(e.target); if (o) dirty.add(o); }, true));
+  setInterval(() => dirty.forEach(o => { if (!document.contains(o) || getComputedStyle(o).display === 'none') dirty.delete(o); }), 1000);
   document.addEventListener('click', e => {
-    const t = e.target; if (!t || !CLOSERS[t.id] || downT !== t || typing || t.classList.contains('hidden')) return;
-    const fn = window[CLOSERS[t.id]]; if (typeof fn === 'function') fn();
+    const t = e.target; if (!t || downT !== t || typing) return;
+    const o = overlayOf(t); if (!o || dirty.has(o)) return;
+    const f = closeFn(o); if (f) f();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const ids = Object.keys(CLOSERS).reverse();
+    for (const id of ids) { const o = document.getElementById(id); if (o && isOverlay(o)) { window[CLOSERS[id]](); break; } }
   });
   const rks = window.renderKasSpreadsheet;
   window.renderKasSpreadsheet = function () { const r = rks.apply(this, arguments); try { window.renderKasRekap(); } catch (e) {} return r; };
@@ -8761,7 +8780,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 29-11-r3</div>
-<script>console.info('Qowwamoon build 29-11-r3');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 29-11-r4</div>
+<script>console.info('Qowwamoon build 29-11-r4');</script>
 </body>
 </html>
