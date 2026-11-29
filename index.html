@@ -8347,10 +8347,16 @@
     if (!box) {
       box = document.createElement('div'); box.id = 'kasRekapBox'; box.className = 'bg-white p-4 rounded-2xl border border-olive-300 mb-4'; panel.insertBefore(box, panel.firstChild);
       box.onclick = e => { const b = e.target.closest('[data-i]'); if (b && kasMsgs[b.dataset.i]) copyText(kasMsgs[b.dataset.i]); };
+      box.onchange = e => { if (e.target && e.target.id === 'kasRekapUpTo') { window.__kasUpTo = e.target.value; window.renderKasRekap(); } };
     }
     const yr = Number(activeKasYear), months = getKasMonthsForYear(yr), now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
-    const due = months.filter(m => yr < cy || (yr === cy && mn(m.key) <= cm));
-    const head = '<div class="font-extrabold text-olive-900 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Tunggakan Kas ' + yr + '</div><p class="text-[10px] text-olive-600 mb-2">Hanya terlihat oleh Bendahara. Kirim pengingat secara pribadi, jangan di grup.</p>';
+    const iPaid = months.reduce((a, m, i) => students.some(x => x[m.key]) ? i : a, -1);
+    const iCur = months.reduce((a, m, i) => (yr < cy || (yr === cy && mn(m.key) <= cm)) ? i : a, -1);
+    const iSel = window.__kasUpTo ? months.findIndex(m => m.key === window.__kasUpTo) : -1;
+    const idx = iSel >= 0 ? iSel : Math.max(iPaid, iCur, 0);
+    const due = months.slice(0, idx + 1), upto = months[idx].key;
+    const sel = '<label class="block text-[10px] text-olive-700 font-bold mb-2">Hitung tunggakan sampai bulan: <select id="kasRekapUpTo" class="ml-1 border border-olive-300 rounded-lg px-2 py-0.5 text-xs font-bold bg-white">' + months.map(m => '<option value="' + m.key + '"' + (m.key === upto ? ' selected' : '') + '>' + BLN[mn(m.key)] + '</option>').join('') + '</select></label>';
+    const head = '<div class="font-extrabold text-olive-900 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Tunggakan Kas ' + yr + '</div><p class="text-[10px] text-olive-600 mb-2">Hanya terlihat oleh Bendahara. Kirim pengingat secara pribadi, jangan di grup.</p>' + sel;
     if (!due.length) { box.innerHTML = head + '<p class="text-xs text-olive-600">Belum ada bulan yang jatuh tempo untuk tahun ini.</p>'; return; }
     const ref = due[due.length - 1], refName = BLN[mn(ref.key)];
     const rows = students.map(s => ({ s, un: due.filter(m => !s[m.key]) })).filter(r => r.un.length).sort((a, b) => b.un.length - a.un.length || String(a.s.name).localeCompare(String(b.s.name)));
