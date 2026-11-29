@@ -8340,38 +8340,66 @@
   const BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const mn = k => Number(String(k).replace(/^y28_/, '').replace('m', ''));
   const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
-  let kasMsgs = [];
+  let kasMsg = '', kasSel = { key: '', name: '' };
+  const REM_KEY = 'qow_expenses_kasreminder_v1'; // awalan qow_expenses_ = boleh ditulis Bendahara (aturan Firebase)
   window.renderKasRekap = function () {
     const panel = $('bendaharaExclusivePanel'); if (!panel) return;
     let box = $('kasRekapBox');
     if (!box) {
       box = document.createElement('div'); box.id = 'kasRekapBox'; box.className = 'bg-white p-4 rounded-2xl border border-olive-300 mb-4'; panel.insertBefore(box, panel.firstChild);
-      box.onclick = e => { const b = e.target.closest('[data-i]'); if (b && kasMsgs[b.dataset.i]) copyText(kasMsgs[b.dataset.i]); };
-      box.onchange = e => { if (e.target && e.target.id === 'kasRekapUpTo') { window.__kasUpTo = e.target.value; window.renderKasRekap(); } };
+      box.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'copy') copyText(kasMsg); if (b.dataset.act === 'send') sendKasReminder(); };
+      box.onchange = e => { if (e.target && e.target.id === 'kasRekapMonth') { window.__kasUpTo = e.target.value; window.renderKasRekap(); } };
     }
     const yr = Number(activeKasYear), months = getKasMonthsForYear(yr), now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
     const iPaid = months.reduce((a, m, i) => students.some(x => x[m.key]) ? i : a, -1);
     const iCur = months.reduce((a, m, i) => (yr < cy || (yr === cy && mn(m.key) <= cm)) ? i : a, -1);
     const iSel = window.__kasUpTo ? months.findIndex(m => m.key === window.__kasUpTo) : -1;
-    const idx = iSel >= 0 ? iSel : Math.max(iPaid, iCur, 0);
-    const due = months.slice(0, idx + 1), upto = months[idx].key;
-    const sel = '<label class="block text-[10px] text-olive-700 font-bold mb-2">Hitung tunggakan sampai bulan: <select id="kasRekapUpTo" class="ml-1 border border-olive-300 rounded-lg px-2 py-0.5 text-xs font-bold bg-white">' + months.map(m => '<option value="' + m.key + '"' + (m.key === upto ? ' selected' : '') + '>' + BLN[mn(m.key)] + '</option>').join('') + '</select></label>';
-    const head = '<div class="font-extrabold text-olive-900 text-sm"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Tunggakan Kas ' + yr + '</div><p class="text-[10px] text-olive-600 mb-2">Hanya terlihat oleh Bendahara. Kirim pengingat secara pribadi, jangan di grup.</p>' + sel;
-    if (!due.length) { box.innerHTML = head + '<p class="text-xs text-olive-600">Belum ada bulan yang jatuh tempo untuk tahun ini.</p>'; return; }
-    const ref = due[due.length - 1], refName = BLN[mn(ref.key)];
-    const rows = students.map(s => ({ s, un: due.filter(m => !s[m.key]) })).filter(r => r.un.length).sort((a, b) => b.un.length - a.un.length || String(a.s.name).localeCompare(String(b.s.name)));
-    const total = rows.reduce((a, r) => a + r.un.length * MONTHLY_FEE, 0), belumRef = students.filter(s => !s[ref.key]).length;
-    kasMsgs = ["Assalamu'alaikum warahmatullahi wabarakatuh.\nPengingat kas kelas Qowwamoon: iuran bulan " + refName + ' ' + yr + ' sebesar ' + rp(MONTHLY_FEE) + ' per anggota. Bagi yang belum membayar, mohon segera menyerahkan kepada Bendahara. Jazakumullahu khairan.'];
-    let list = '';
-    rows.forEach(r => {
-      const i = kasMsgs.push("Assalamu'alaikum " + r.s.name + '. Pengingat kas kelas Qowwamoon: tunggakan ' + r.un.length + ' bulan (' + r.un.map(m => BLN[mn(m.key)]).join(', ') + ') sebesar ' + rp(r.un.length * MONTHLY_FEE) + '. Mohon diselesaikan ke Bendahara ya. Jazakallahu khairan.') - 1;
-      list += '<div class="flex items-center justify-between gap-2 py-1.5 border-t border-olive-100 text-xs"><div class="min-w-0"><span class="font-extrabold text-olive-900 block truncate">' + esc(r.s.name) + '</span><span class="text-[10px] text-olive-600">' + r.un.length + ' bulan • ' + rp(r.un.length * MONTHLY_FEE) + '</span></div><button type="button" data-i="' + i + '" class="shrink-0 bg-olive-100 hover:bg-[#607456] text-[#607456] hover:text-white font-extrabold px-2.5 py-1 rounded-lg text-[10px] transition"><i class="fa-regular fa-copy"></i> Salin pesan</button></div>';
-    });
-    box.innerHTML = head +
-      '<div class="grid grid-cols-3 gap-2 text-center mb-2"><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-sm">' + belumRef + '</div><div class="text-[9px] text-olive-600">Belum bayar ' + refName + '</div></div><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-sm">' + rows.length + '</div><div class="text-[9px] text-olive-600">Punya tunggakan</div></div><div class="bg-cream-100 rounded-xl p-2"><div class="font-extrabold text-olive-900 text-[11px]">' + rp(total) + '</div><div class="text-[9px] text-olive-600">Total tunggakan</div></div></div>' +
-      '<button type="button" data-i="0" class="w-full bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2 rounded-xl text-xs mb-1 transition"><i class="fa-regular fa-copy"></i> Salin pengingat umum (tanpa nama)</button>' +
-      (rows.length ? list : '<p class="text-xs text-olive-600 mt-2">Semua Thullab sudah lunas sampai ' + refName + ' ' + yr + '. Alhamdulillah.</p>');
+    const idx = iSel >= 0 ? iSel : Math.max(iPaid, iCur, 0), mo = months[idx], bln = BLN[mn(mo.key)];
+    kasSel = { key: mo.key, name: bln };
+    const unpaid = students.filter(s => !s[mo.key]).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    kasMsg = 'Rekap kas bulan ' + bln + ' ' + yr + ' (' + rp(MONTHLY_FEE) + ' / bulan)\n' +
+      (unpaid.length ? 'Belum membayar (' + unpaid.length + ' orang):\n' + unpaid.map((s, i) => (i + 1) + '. ' + s.name).join('\n') + '\nMohon segera menyerahkan kepada Bendahara. Jazakumullahu khairan.' : 'Alhamdulillah, semua sudah membayar.');
+    const sel = '<select id="kasRekapMonth" class="border border-olive-300 rounded-lg px-2 py-1 text-xs font-bold bg-white">' + months.map(m => '<option value="' + m.key + '"' + (m.key === mo.key ? ' selected' : '') + '>' + BLN[mn(m.key)] + '</option>').join('') + '</select>';
+    box.innerHTML = '<div class="font-extrabold text-olive-900 text-sm mb-2"><i class="fa-solid fa-clipboard-list mr-1 text-[#607456]"></i> Rekap Kas ' + yr + '</div>' +
+      '<div class="flex items-center gap-2 mb-2 text-xs font-bold text-olive-800">Bulan: ' + sel + '<span class="ml-auto text-olive-600">' + unpaid.length + ' dari ' + students.length + ' belum membayar</span></div>' +
+      (unpaid.length ? '<div class="max-h-44 overflow-y-auto rounded-xl bg-cream-100 p-2 text-xs text-olive-900 mb-2">' + unpaid.map((s, i) => '<div class="py-0.5">' + (i + 1) + '. ' + esc(s.name) + '</div>').join('') + '</div>' : '<p class="text-xs text-olive-600 mb-2">Alhamdulillah, semua sudah membayar bulan ' + bln + '.</p>') +
+      '<div class="grid grid-cols-2 gap-2"><button type="button" data-act="copy" class="bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2 rounded-xl text-xs transition"><i class="fa-regular fa-copy"></i> Salin rekap untuk grup</button>' +
+      '<button type="button" data-act="send" class="bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white font-extrabold py-2 rounded-xl text-xs transition"><i class="fa-solid fa-bell"></i> Kirim pengingat ke Thullab</button></div>' +
+      '<p class="text-[10px] text-olive-600 mt-2">Pengingat muncul sebagai popup saat Thullab yang belum membayar membuka web.</p>';
   };
+  function sendKasReminder() {
+    if (!kasSel.key) return;
+    if (!confirm('Kirim pengingat kas sampai bulan ' + kasSel.name + ' kepada Thullab yang belum membayar? Pengingat muncul saat mereka membuka web.')) return;
+    localStorage.setItem(REM_KEY, JSON.stringify({ id: 'r' + Date.now(), year: Number(activeKasYear), upTo: kasSel.key, ts: Date.now() }));
+    toast('Pengingat dikirim. Akan muncul saat Thullab yang belum membayar membuka web.');
+  }
+  // popup pengingat untuk Thullab yang belum membayar
+  window.renderKasReminderPopup = function () {
+    let r = null; try { r = JSON.parse(localStorage.getItem(REM_KEY)); } catch (e) {}
+    if (!r || !r.id || localStorage.getItem('qow_kasrem_seen') === r.id || $('kasRemPopup')) return;
+    if (typeof accessMode === 'undefined' || accessMode !== 'thullab' || typeof loggedInStudentId === 'undefined' || loggedInStudentId == null) return;
+    const me = students.find(s => String(s.id) === String(loggedInStudentId)); if (!me) return;
+    const months = getKasMonthsForYear(r.year), i = months.findIndex(m => m.key === r.upTo); if (i < 0) return;
+    const un = months.slice(0, i + 1).filter(m => !me[m.key]);
+    if (!un.length) { localStorage.setItem('qow_kasrem_seen', r.id); return; }
+    const d = document.createElement('div'); d.id = 'kasRemPopup'; d.style.cssText = OV;
+    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bell"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px">Pengingat Kas dari Bendahara</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">Oke, mengerti</button></div>';
+    d.querySelector('[data-b]').textContent = "Assalamu'alaikum " + me.name + '. Kas kelas bulan ' + un.map(m => BLN[mn(m.key)]).join(', ') + ' ' + r.year + ' belum tercatat (' + un.length + ' bulan, ' + rp(un.length * MONTHLY_FEE) + '). Mohon diserahkan kepada Bendahara. Jazakallahu khairan.';
+    const close = () => { localStorage.setItem('qow_kasrem_seen', r.id); d.remove(); };
+    d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
+    document.body.appendChild(d);
+  };
+  window.addEventListener('load', () => setTimeout(() => window.renderKasReminderPopup(), 1500));
+  setInterval(() => { try { window.renderKasReminderPopup(); } catch (e) {} }, 4000);
+
+  // ---------- Popup bisa ditutup dengan mengetuk bagian luar ----------
+  const CLOSERS = { faedahReaderModal: 'closeFaedahReaderModal', memberProfileModal: 'closeMemberProfileModal', attachmentPreviewModal: 'closeAttachmentPreviewModal', philosophyModal: 'closePhilosophyModal', nahwuGroupsModal: 'closeNahwuGroupsModal', masulPasswordModal: 'closeMasulPasswordModal' };
+  let downT = null, typing = false;
+  document.addEventListener('pointerdown', e => { downT = e.target; const ae = document.activeElement; typing = !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && e.target.contains && e.target.contains(ae)); }, true);
+  document.addEventListener('click', e => {
+    const t = e.target; if (!t || !CLOSERS[t.id] || downT !== t || typing || t.classList.contains('hidden')) return;
+    const fn = window[CLOSERS[t.id]]; if (typeof fn === 'function') fn();
+  });
   const rks = window.renderKasSpreadsheet;
   window.renderKasSpreadsheet = function () { const r = rks.apply(this, arguments); try { window.renderKasRekap(); } catch (e) {} return r; };
   const tbe = window.toggleBendaharaEditMode;
@@ -8617,7 +8645,8 @@ window.openMemberPhotoPopup = function () {
     qow_expenses_2028_v1: v => expenses2028 = v, qow_prev_year_income_2027_v1: v => prevYearIncome = Number(v) || 0,
     qow_prev_year_income_2028_v1: v => prevYearIncome2028 = Number(v) || 0, qow_maddah_att_v6: v => maddahAttendanceLogs = v,
     qow_custom_taqwim_v2: () => {},
-    qow_announcement_v1: () => {}
+    qow_announcement_v1: () => {},
+    qow_expenses_kasreminder_v1: () => {}
   };
   const last = {}, lastS = {}, lastK = {}, have = {}, haveS = {}, haveK = {};
   let db, fs, auth, am, ready = 0, applying = false, warned = false, rt, rm, rk;
@@ -8629,7 +8658,7 @@ window.openMemberPhotoPopup = function () {
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
   const hA = {}, hM = {}, hK = {};
-  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar','renderAnnouncement'], 250, hA);
+  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar','renderAnnouncement','renderKasReminderPopup'], 250, hA);
   const rerenderMembers = () => run(['renderAnggotaDirectory','renderExactStrukturalChart'], 250, hM);
   const rerenderKas = () => run(['renderKasSpreadsheet'], 250, hK);
 
