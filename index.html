@@ -6439,7 +6439,7 @@
             document.body.removeChild(tempInput);
 
             if (currentLang === 'ar') {
-                showToast(mode === 'day' ? "تم نسخ ملخص الغياب لهذا اليوم بنجاح!" : "تم نسخ قائمة الغائبين لهذه المحاضرة بنجاح!");
+                showToast(mode === 'day' ? "تم نسخ ملخص الغياب لهذا اليوم بنجاح!" : "تم نسخ أسماء الغائبين لهذه المحاضرة بنجاح!");
             } else if (currentLang === 'en') {
                 showToast(mode === 'day' ? "Today's absence recap copied to clipboard!" : "Absent students list for this session copied!");
             } else {
@@ -8559,7 +8559,7 @@ window.openMemberPhotoPopup = function () {
     const W = 1080, H = fmt === 'story' ? 1920 : 1080;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    try { await Promise.all(['800 40px Tajawal', '700 40px Tajawal', '500 40px Tajawal', '700 40px "Plus Jakarta Sans"', '500 40px "Plus Jakarta Sans"'].map(f => document.fonts.load(f))); } catch (e) {}
+    try { await Promise.all(['800 40px Tajawal', '700 40px Tajawal', 'italic 800 30px "Plus Jakarta Sans"', '500 40px Tajawal', '700 40px "Plus Jakarta Sans"', '500 40px "Plus Jakarta Sans"'].map(f => document.fonts.load(f))); } catch (e) {}
     c.fillStyle = CREAM; c.fillRect(0, 0, W, H);
     c.strokeStyle = GREEN; c.lineWidth = 6; c.strokeRect(36, 36, W - 72, H - 72);
     c.textBaseline = 'top'; c.textAlign = 'center';
@@ -8621,7 +8621,7 @@ window.openMemberPhotoPopup = function () {
     c.beginPath(); c.arc(x0 + R, cy, R, 0, Math.PI * 2); c.lineWidth = 4; c.strokeStyle = GREEN; c.stroke();
     c.textAlign = 'left'; c.fillStyle = '#7b8a73'; c.font = '500 26px ' + LA; c.fillText('Ditulis oleh', x0 + R * 2 + 28, cy - 38);
     c.fillStyle = INK; c.font = '700 38px ' + LA; c.fillText(name, x0 + R * 2 + 28, cy + 2, nw);
-    c.textAlign = 'center'; c.fillStyle = GREEN; c.font = '600 28px ' + LA; c.fillText('qowwamoon.vercel.app', W / 2, H - pad - 40);
+    c.textAlign = 'center'; c.fillStyle = GREEN; c.font = 'italic 800 30px ' + LA; c.fillText('\u201CBeyond the Moon, Being Qowwamoon\u201D', W / 2, H - pad - 42);
     return cv;
   }
 
@@ -8809,7 +8809,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 30-11-r5</div>
-<script>console.info('Qowwamoon build 30-11-r5');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 30-11-r6</div>
+<script>console.info('Qowwamoon build 30-11-r6');</script>
 </body>
 </html>
