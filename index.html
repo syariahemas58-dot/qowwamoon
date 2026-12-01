@@ -254,6 +254,12 @@
                         <button type="button" onclick="setLanguage('en')" class="lang-pill px-1.5 sm:px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold transition" data-lang="en">EN</button>
                     </div>
 
+                    <!-- Phone Notification Bell Button (Auto-Reminders & Announcements) -->
+                    <button type="button" id="topNotifBtn" onclick="handleTopNotifClick()" class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-olive-700/80 hover:bg-olive-800 text-cream-100 border border-cream-200/30 flex items-center justify-center shadow-sm transition shrink-0 cursor-pointer" title="Notifikasi & Pengingat HP">
+                        <i class="fa-solid fa-bell text-xs sm:text-sm"></i>
+                        <span id="topNotifStatusDot" class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-olive-800"></span>
+                    </button>
+
                     <!-- Thullab Profile Button (Next to Logout — Click to View/Edit Own Profile) -->
                     <button type="button" id="topProfileBtn" onclick="handleTopProfileClick()" class="flex items-center gap-1.5 bg-olive-700/80 hover:bg-olive-800 text-cream-100 pl-1 pr-2 sm:pr-3 py-1 rounded-xl text-[11px] sm:text-xs font-bold border border-cream-200/30 transition shadow-sm" title="Klik untuk Profil Saya">
                         <div id="headerAvatarCircle" class="w-6 h-6 rounded-full bg-cream-200 text-olive-800 flex items-center justify-center font-extrabold text-[10px] overflow-hidden shrink-0">
@@ -1368,6 +1374,10 @@
                         <div>
                             <label class="block font-bold text-olive-700 mb-1">Deadline / Tenggat Waktu:</label>
                             <input type="text" id="adminNewTaskDeadline" placeholder="Contoh: Rabu pekan depan / Menyusul" class="w-full bg-white border border-olive-300 rounded-xl px-3 py-2 font-semibold">
+                            <div class="mt-1.5 flex items-center gap-2">
+                                <span class="text-[10px] font-bold text-olive-600 shrink-0"><i class="fa-solid fa-bell text-[#607456] mr-0.5"></i> Tanggal Notif (Opsional):</span>
+                                <input type="date" id="adminNewTaskDeadlineDate" class="flex-1 bg-white border border-olive-300 rounded-lg px-2 py-1 text-[11px] font-bold text-olive-900">
+                            </div>
                         </div>
                     </div>
                     <div>
@@ -4879,6 +4889,7 @@
             const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
             set('adminNewTaskMaddah', t.maddahKey); set('adminNewTaskTitle', t.title.id);
             set('adminNewTaskDeadline', t.deadline.id === 'Menyusul' ? '' : t.deadline.id);
+            set('adminNewTaskDeadlineDate', t.deadlineIso || '');
             const m = ((t.detailsHtml && t.detailsHtml.id) || '').match(/^\s*<div[^>]*>([\s\S]*)<\/div>\s*$/);
             set('adminNewTaskDesc', m ? (m[1] === '-' ? '' : m[1]) : '');
             set('adminNewTaskDrive', t.driveLink || '');
@@ -4889,7 +4900,7 @@
             if (!document.getElementById('adminTaskCancelEdit')) {
                 const c = document.createElement('button'); c.type = 'button'; c.id = 'adminTaskCancelEdit';
                 c.className = 'ml-2 text-xs font-extrabold text-rose-700 underline'; c.textContent = 'Batal edit';
-                c.onclick = () => { adminResetTaskEdit(); ['adminNewTaskTitle', 'adminNewTaskDesc', 'adminNewTaskDeadline', 'adminNewTaskDrive'].forEach(i => set(i, '')); tempAdminTaskFiles = []; renderTempAdminTaskFilesPreview(); };
+                c.onclick = () => { adminResetTaskEdit(); ['adminNewTaskTitle', 'adminNewTaskDesc', 'adminNewTaskDeadline', 'adminNewTaskDeadlineDate', 'adminNewTaskDrive'].forEach(i => set(i, '')); tempAdminTaskFiles = []; renderTempAdminTaskFilesPreview(); };
                 b.insertAdjacentElement('afterend', c);
             }
             b.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -4908,10 +4919,12 @@
             const driveLink = driveRaw ? safeDriveLink(driveRaw) : '';
             if (driveRaw && !driveLink) { showToast("Link harus dari Google Drive (drive.google.com / docs.google.com / forms.gle).", "error"); return; }
             const safeDescHtml = `<div class="text-xs bg-white/90 p-3.5 rounded-xl border border-olive-200 whitespace-pre-line font-medium text-olive-900">${desc || '-'}</div>`;
+            const deadlineIso = (document.getElementById('adminNewTaskDeadlineDate')?.value || '').trim();
             const taskObj = {
                 id: "task-" + Date.now(),
                 maddahKey,
                 deadline: { id: dl, ar: dl, en: dl },
+                ...(deadlineIso ? { deadlineIso } : {}),
                 title: { id: title, ar: title, en: title },
                 detailsHtml: { id: safeDescHtml, ar: safeDescHtml, en: safeDescHtml },
                 attachments: [...tempAdminTaskFiles],
@@ -4925,6 +4938,7 @@
             document.getElementById('adminNewTaskTitle').value = '';
             document.getElementById('adminNewTaskDesc').value = '';
             document.getElementById('adminNewTaskDeadline').value = '';
+            const dlDateInp = document.getElementById('adminNewTaskDeadlineDate'); if (dlDateInp) dlDateInp.value = '';
             const dInput = document.getElementById('adminNewTaskDrive'); if (dInput) dInput.value = '';
             const fInput = document.getElementById('adminNewTaskFiles');
             if (fInput) fInput.value = '';
@@ -8854,5 +8868,584 @@ window.openMemberPhotoPopup = function () {
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
 <div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r11</div>
 <script>console.info('Qowwamoon build 01-12-r11');</script>
+
+<!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
+<script>
+(function () {
+  const PREF_KEY = 'qow_notif_prefs_v1';
+  const SENT_PREFIX = 'qow_notif_sent_v1_';
+  const GREEN = '#607456', CREAM = '#FAF6F0', INK = '#2a3226';
+
+  function getPrefs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
+      return {
+        ann: saved.ann !== false,
+        kas: saved.kas !== false,
+        kelas: saved.kelas !== false,
+        ujian: saved.ujian !== false,
+        tugas: saved.tugas !== false
+      };
+    } catch (e) {
+      return { ann: true, kas: true, kelas: true, ujian: true, tugas: true };
+    }
+  }
+
+  function savePrefs(p) {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (e) {}
+  }
+
+  function wasSent(tag) {
+    try { return localStorage.getItem(SENT_PREFIX + tag) === '1'; } catch (e) { return false; }
+  }
+
+  function markSent(tag) {
+    try { localStorage.setItem(SENT_PREFIX + tag, '1'); } catch (e) {}
+  }
+
+  function updateBellIndicator() {
+    const dot = document.getElementById('topNotifStatusDot');
+    const btn = document.getElementById('topNotifBtn');
+    if (btn) {
+      const isMasulOnly = (typeof accessMode !== 'undefined' && accessMode === 'masul');
+      btn.classList.toggle('hidden', isMasulOnly);
+    }
+    if (!dot) return;
+    if (!('Notification' in window)) {
+      dot.className = 'hidden';
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-olive-800';
+    } else if (Notification.permission === 'denied') {
+      dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-olive-800';
+    } else {
+      dot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping border border-olive-800';
+    }
+  }
+
+  async function dispatchSystemNotification(tag, title, body, section) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    if (tag && wasSent(tag)) return false;
+    if (tag) markSent(tag);
+
+    const targetUrl = section ? ('/?sec=' + encodeURIComponent(section)) : '/';
+    const options = {
+      body: String(body || ''),
+      icon: '/apple-touch-icon.png',
+      badge: '/apple-touch-icon.png',
+      vibrate: [200, 100, 200],
+      tag: tag || ('qow-' + Date.now()),
+      data: { url: targetUrl, section: section || 'beranda' }
+    };
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, options);
+          return true;
+        }
+      }
+      new Notification(title, options);
+      return true;
+    } catch (e) {
+      try {
+        new Notification(title, options);
+        return true;
+      } catch (e2) {
+        return false;
+      }
+    }
+  }
+
+  // Smart parser for task deadlines (explicit date, text date, or "Sepekan sebelum ujian")
+  function resolveTaskDeadlineIso(task) {
+    if (!task) return null;
+    if (task.deadlineIso && /^\d{4}-\d{2}-\d{2}$/.test(task.deadlineIso)) {
+      return task.deadlineIso;
+    }
+    const raw = String((task.deadline && (task.deadline.id || task.deadline.en || task.deadline.ar)) || '').trim();
+    if (!raw) return null;
+    const low = raw.toLowerCase();
+
+    // 1. YYYY-MM-DD
+    const isoMatch = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+
+    // 2. DD/MM/YYYY or DD-MM-YYYY
+    const dmyMatch = raw.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+    }
+
+    // 3. "10 Desember 2026" / "10 Des 2026" / "10 Dec 2026"
+    const monthMap = {
+      januari: 1, jan: 1, january: 1,
+      februari: 2, feb: 2, february: 2,
+      maret: 3, mar: 3, march: 3,
+      april: 4, apr: 4,
+      mei: 5, may: 5,
+      juni: 6, jun: 6, june: 6,
+      juli: 7, jul: 7, july: 7,
+      agustus: 8, agu: 8, agt: 8, august: 8, aug: 8,
+      september: 9, sep: 9, sept: 9,
+      oktober: 10, okt: 10, october: 10, oct: 10,
+      november: 11, nov: 11,
+      desember: 12, des: 12, december: 12, dec: 12
+    };
+    const textDateMatch = low.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (textDateMatch && monthMap[textDateMatch[2]]) {
+      const mm = String(monthMap[textDateMatch[2]]).padStart(2, '0');
+      const dd = String(textDateMatch[1]).padStart(2, '0');
+      return `${textDateMatch[3]}-${mm}-${dd}`;
+    }
+
+    // 4. Relative: "hari ini" / "today"
+    if (/(hari ini|today|اليوم)/i.test(raw)) {
+      return localTodayIso();
+    }
+    // 5. Relative: "besok" / "tomorrow"
+    if (/(besok|tomorrow|غدا|غداً)/i.test(raw)) {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // 6. "Sepekan sebelum ujian" -> 7 days before that maddah's upcoming exam
+    if (/sepekan sebelum ujian|seminggu sebelum ujian|before the exam|قبل الاختبار بأسبوع/i.test(raw) && typeof examList !== 'undefined') {
+      const mKey = String(task.maddahKey || '').toLowerCase();
+      const matchedExam = examList.find(ex => {
+        if (ex.maddahKey && ex.maddahKey.toLowerCase() === mKey) return true;
+        const exT = String((ex.title && ex.title.id) || '').toLowerCase();
+        return mKey && exT.includes(mKey);
+      });
+      if (matchedExam && matchedExam.startIso) {
+        const [ey, em, ed] = matchedExam.startIso.slice(0, 10).split('-').map(Number);
+        const dt = new Date(ey, em - 1, ed);
+        dt.setDate(dt.getDate() - 7);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+    }
+
+    return null;
+  }
+
+  function isoOffsetDays(baseIso, deltaDays) {
+    const [y, m, d] = baseIso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + deltaDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  // Main Automatic Checker across all 4 categories
+  window.runQwmAutoNotificationCheck = function () {
+    updateBellIndicator();
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (typeof accessMode === 'undefined' || !accessMode || accessMode === 'masul') return;
+
+    const prefs = getPrefs();
+    const now = new Date();
+    const todayIso = localTodayIso();
+    const tomorrowIso = isoOffsetDays(todayIso, 1);
+    const curMins = now.getHours() * 60 + now.getMinutes();
+
+    // 1. PENGUMUMAN DARI ROIS FASL
+    if (prefs.ann && accessMode === 'thullab') {
+      try {
+        const ann = JSON.parse(localStorage.getItem('qow_announcement_v1')) || {};
+        if (ann.id && ann.text) {
+          const title = tr('📢 Pengumuman dari Rois Fasl', '📢 إعلان من رئيس الفصل', '📢 Announcement from Rois Fasl');
+          dispatchSystemNotification('ann_' + ann.id, title, ann.text, 'beranda');
+        }
+      } catch (e) {}
+    }
+
+    // 2. PENGINGAT KAS KELAS DARI BENDAHARA
+    if (prefs.kas && accessMode === 'thullab' && typeof loggedInStudentId !== 'undefined') {
+      try {
+        const rem = JSON.parse(localStorage.getItem('qow_expenses_kasreminder_v1'));
+        if (rem && rem.id && !rem.stopped && rem.ts && (Date.now() - rem.ts < 14 * 86400000)) {
+          const me = students.find(s => String(s.id) === String(loggedInStudentId));
+          if (me) {
+            const months = getKasMonthsForYear(rem.year);
+            const idx = months.findIndex(m => m.key === rem.upTo);
+            if (idx >= 0) {
+              const unpaid = months.slice(0, idx + 1).filter(m => !me[m.key]);
+              if (unpaid.length > 0) {
+                const ml = unpaid.map(m => m.short).join(', ');
+                const amt = 'Rp ' + Number(unpaid.length * MONTHLY_FEE).toLocaleString('id-ID');
+                const title = tr('💰 Pengingat Kas Kelas', '💰 تذكير صندوق الفصل', '💰 Class Treasury Reminder');
+                const body = tr(
+                  `Kas kelas bulan ${ml} ${rem.year} belum tercatat (${amt}). Mohon diserahkan kepada Bendahara.`,
+                  `لم يُسجَّل صندوق الفصل لشهر ${ml} ${rem.year} (${amt}). يُرجى تسليمه إلى أمين الصندوق.`,
+                  `Class treasury for ${ml} ${rem.year} is unpaid (${amt}). Please pay the Treasurer.`
+                );
+                dispatchSystemNotification('kas_' + rem.id + '_' + todayIso, title, body, 'kas');
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 3. JADWAL KELAS (Notif 10 menit sebelum tiap jam pelajaran dimulai)
+    if (prefs.kelas && typeof weeklyScheduleByDay !== 'undefined') {
+      const dow = now.getDay(); // 1..5
+      const isHoliday = Boolean(
+        (typeof indonesianNationalHolidays !== 'undefined' && indonesianNationalHolidays[todayIso]) ||
+        (typeof getTaqwimDirosiStatusForDate === 'function' && getTaqwimDirosiStatusForDate(todayIso)?.isOff)
+      );
+      if (dow >= 1 && dow <= 5 && !isHoliday) {
+        const monThuStarts = [7 * 60 + 0, 7 * 60 + 55, 8 * 60 + 50, 10 * 60 + 10, 11 * 60 + 5];
+        const friStarts = [7 * 60 + 0, 7 * 60 + 50, 8 * 60 + 40, 9 * 60 + 55, 10 * 60 + 45];
+        const starts = (dow === 5) ? friStarts : monThuStarts;
+        const daySlots = weeklyScheduleByDay[dow] || [];
+
+        daySlots.forEach((slotObj, idx) => {
+          if (!slotObj || !slotObj.maddahKey || !maddahCatalog[slotObj.maddahKey]) return;
+          const startMin = starts[idx];
+          const minsUntilStart = startMin - curMins;
+          // Trigger between 10 mins before start and 2 mins after start
+          if (minsUntilStart <= 10 && minsUntilStart >= -2) {
+            const mad = maddahCatalog[slotObj.maddahKey];
+            const mName = mad.name[currentLang] || mad.name.id;
+            const timeStr = getSessionTimeForDayAndSlot(dow, idx);
+            const title = tr(
+              `📚 Jadwal Kuliah • Jam Ke-${idx + 1}`,
+              `📚 موعد المحاضرة • الساعة ${toArabicDigits(idx + 1)}`,
+              `📚 Class Starting Soon • Session ${idx + 1}`
+            );
+            const body = tr(
+              `${mName} (${mad.name.ar}) pukul ${timeStr} WIB`,
+              `مادة ${mad.name.ar} الساعة ${formatTimeForLang(timeStr)}`,
+              `${mName} (${mad.name.ar}) at ${timeStr} WIB`
+            );
+            dispatchSystemNotification(`cls_${todayIso}_s${idx + 1}_${slotObj.maddahKey}`, title, body, 'jadwal-kelas');
+          }
+        });
+      }
+    }
+
+    // 4. JADWAL UJIAN (Pengingat H-1 & Hari-H Ujian)
+    if (prefs.ujian && typeof examList !== 'undefined' && Array.isArray(examList)) {
+      examList.forEach(ex => {
+        if (!ex.startIso) return;
+        const exDateIso = ex.startIso.slice(0, 10);
+        const exTitle = (ex.title && (ex.title[currentLang] || ex.title.id)) || 'Ujian';
+        const endMs = new Date(ex.endIso || ex.startIso).getTime();
+        if (Date.now() > endMs) return; // Sudah selesai
+
+        // H-1 reminder (mulai jam 07:00 pagi sehari sebelum ujian)
+        if (exDateIso === tomorrowIso && curMins >= 7 * 60) {
+          const title = tr(
+            `📝 Besok Ujian (${ex.type.toUpperCase()})`,
+            `📝 غداً اختبار (${ex.type === 'uts' ? 'فصلي' : 'نهائي'})`,
+            `📝 Exam Tomorrow (${ex.type.toUpperCase()})`
+          );
+          const body = `${exTitle} • ${ex.timeDisplay || ''}`;
+          dispatchSystemNotification(`exam_h1_${ex.startIso}_${ex.title.id}`, title, body, 'jadwal-ujian');
+        }
+
+        // Hari-H reminder (mulai jam 06:00 pagi di hari ujian)
+        if (exDateIso === todayIso && curMins >= 6 * 60) {
+          const title = tr(
+            `🚨 Hari Ini Ujian (${ex.type.toUpperCase()})`,
+            `🚨 اليوم اختبار (${ex.type === 'uts' ? 'فصلي' : 'نهائي'})`,
+            `🚨 Exam Today (${ex.type.toUpperCase()})`
+          );
+          const body = `${exTitle} • ${ex.timeDisplay || ''}`;
+          dispatchSystemNotification(`exam_day_${ex.startIso}_${ex.title.id}`, title, body, 'jadwal-ujian');
+        }
+      });
+    }
+
+    // 5. HARI DEADLINE TUGAS (Pengingat H-1 & Hari-H jika tugas belum dicentang selesai)
+    if (prefs.tugas && typeof todoTasksMaster !== 'undefined' && Array.isArray(todoTasksMaster)) {
+      const myChecks = (accessMode === 'thullab' && typeof studentTodoChecks !== 'undefined')
+        ? (studentTodoChecks[loggedInStudentId] || {})
+        : {};
+
+      todoTasksMaster.forEach(t => {
+        if (accessMode === 'thullab' && myChecks[t.id]) return; // Sudah dikerjakan
+        const dlIso = resolveTaskDeadlineIso(t);
+        if (!dlIso) return;
+
+        const tTitle = (t.title && (t.title[currentLang] || t.title.id)) || 'Tugas';
+        const madName = (maddahCatalog[t.maddahKey]?.name[currentLang] || maddahCatalog[t.maddahKey]?.name.id || t.maddahKey || '');
+
+        if (dlIso === tomorrowIso && curMins >= 7 * 60) {
+          const title = tr(
+            `⏳ Besok Deadline Tugas • ${madName}`,
+            `⏳ غداً آخر موعد للواجب • ${madName}`,
+            `⏳ Task Due Tomorrow • ${madName}`
+          );
+          dispatchSystemNotification(`task_h1_${t.id}_${dlIso}`, title, tTitle, 'jadwal-tugas');
+        }
+
+        if (dlIso === todayIso && curMins >= 6 * 60 + 30) {
+          const title = tr(
+            `📌 Hari Ini Deadline Tugas! • ${madName}`,
+            `📌 اليوم آخر موعد للواجب! • ${madName}`,
+            `📌 Task Due Today! • ${madName}`
+          );
+          dispatchSystemNotification(`task_day_${t.id}_${dlIso}`, title, tTitle, 'jadwal-tugas');
+        }
+      });
+    }
+  };
+
+  // Request permission & send immediate confirmation notification
+  window.requestQwmNotificationPermission = async function () {
+    if (!('Notification' in window)) {
+      showToast(tr('Browser/perangkat ini belum mendukung notifikasi.', 'هذا المتصفح لا يدعم الإشعارات.', 'This browser does not support notifications.'), 'error');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    updateBellIndicator();
+    const pill = document.getElementById('qwmNotifPromptPill');
+    if (pill) pill.remove();
+
+    if (perm === 'granted') {
+      await dispatchSystemNotification(
+        '',
+        tr('✅ Notifikasi QOWWAMOON Aktif!', '✅ تم تفعيل إشعارات قوامون!', '✅ QOWWAMOON Notifications Enabled!'),
+        tr(
+          'Pengumuman Rois, kas kelas, jadwal kuliah, jadwal ujian & deadline tugas akan otomatis muncul di HP antum.',
+          'ستصلك إشعارات الإعلانات والصندوق والمحاضرات والاختبارات والواجبات تلقائياً.',
+          'Announcements, treasury reminders, class schedule, exams & task deadlines will now alert your phone.'
+        ),
+        'beranda'
+      );
+      showToast(tr('Notifikasi HP berhasil diaktifkan!', 'تم تفعيل الإشعارات بنجاح!', 'Phone notifications enabled!'));
+      window.runQwmAutoNotificationCheck();
+    } else if (perm === 'denied') {
+      showToast(tr('Izin notifikasi ditolak browser. Aktifkan lewat Pengaturan Situs di browser HP.', 'تم رفض إذن الإشعارات. فعّله من إعدادات المتصفح.', 'Notification permission denied in browser settings.'), 'error');
+    }
+  };
+
+  window.handleTopNotifClick = async function () {
+    if ('Notification' in window && Notification.permission === 'default') {
+      await window.requestQwmNotificationPermission();
+      return;
+    }
+    openNotifSettingsModal();
+  };
+
+  window.openNotifSettingsModal = function () {
+    const existing = document.getElementById('qwmNotifSettingsModal');
+    if (existing) existing.remove();
+
+    const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+    const prefs = getPrefs();
+
+    const statusHtml = perm === 'granted'
+      ? `<span class="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-xs font-extrabold"><i class="fa-solid fa-circle-check"></i> ${tr('Aktif di HP Ini', 'مفعّل على هذا الجهاز', 'Active on This Device')}</span>`
+      : perm === 'denied'
+        ? `<span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-800 px-3 py-1 rounded-full text-xs font-extrabold"><i class="fa-solid fa-ban"></i> ${tr('Diblokir Browser', 'محظور من المتصفح', 'Blocked by Browser')}</span>`
+        : `<span class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-900 px-3 py-1 rounded-full text-xs font-extrabold"><i class="fa-solid fa-bell-slash"></i> ${tr('Belum Diaktifkan', 'غير مفعّل بعد', 'Not Enabled Yet')}</span>`;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qwmNotifSettingsModal';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:99998;display:flex;align-items:center;justify-content:center;padding:16px';
+    overlay.innerHTML = `
+      <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border-2 border-[#607456] space-y-4">
+        <div class="flex items-center justify-between border-b border-olive-200 pb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-[#607456] text-cream-100 flex items-center justify-center text-sm">
+              <i class="fa-solid fa-bell"></i>
+            </div>
+            <div>
+              <h3 class="font-extrabold text-sm sm:text-base text-olive-900">${tr('Notifikasi Otomatis HP', 'إشعارات الهاتف التلقائية', 'Automatic Phone Notifications')}</h3>
+              <p class="text-[11px] text-olive-600">${tr('Pengingat langsung ke bilah notifikasi HP', 'تنبيهات مباشرة إلى شريط إشعارات الهاتف', 'Direct alerts to your phone notification bar')}</p>
+            </div>
+          </div>
+          <button type="button" id="closeNotifModalBtn" class="w-8 h-8 rounded-xl bg-cream-200 hover:bg-rose-100 text-olive-800 hover:text-rose-700 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between bg-cream-100 p-3 rounded-2xl border border-olive-200">
+          <span class="text-xs font-bold text-olive-800">${tr('Status Izin HP:', 'حالة الإذن:', 'Permission Status:')}</span>
+          ${statusHtml}
+        </div>
+
+        ${perm === 'default' ? `
+          <button type="button" id="btnEnableNotifInsideModal" class="w-full bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-bell"></i> <span>${tr('Izinkan Notifikasi Sekarang', 'السماح بالإشعارات الآن', 'Allow Notifications Now')}</span>
+          </button>
+        ` : ''}
+
+        ${perm === 'denied' ? `
+          <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-[11px] text-rose-900 font-medium leading-relaxed">
+            ${tr(
+              'Izin notifikasi sempat diblokir. Klik ikon gembok/pengaturan di sebelah alamat web (qowwamoon.vercel.app) pada browser HP, lalu ubah Notifikasi menjadi Izinkan.',
+              'تم حظر الإشعارات سابقاً. افتح إعدادات الموقع بجانب رابط الصفحة في المتصفح وفعّل الإشعارات.',
+              'Notifications were blocked. Tap the lock/settings icon next to the URL in your browser and allow Notifications.'
+            )}
+          </div>
+        ` : ''}
+
+        <div class="space-y-2 text-xs">
+          <span class="font-extrabold text-olive-900 block">${tr('Jenis Pengingat Otomatis:', 'أنواع التذكيرات التلقائية:', 'Active Reminder Categories:')}</span>
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
+            <span class="font-bold text-olive-900"><i class="fa-solid fa-bullhorn text-[#607456] w-5"></i> ${tr('Pengumuman dari Rois Fasl', 'إعلانات رئيس الفصل', 'Announcements from Rois Fasl')}</span>
+            <input type="checkbox" data-pref="ann" ${prefs.ann ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
+          </label>
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
+            <span class="font-bold text-olive-900"><i class="fa-solid fa-wallet text-[#607456] w-5"></i> ${tr('Pengingat Kas Kelas', 'تذكير صندوق الفصل', 'Class Treasury Reminders')}</span>
+            <input type="checkbox" data-pref="kas" ${prefs.kas ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
+          </label>
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
+            <span class="font-bold text-olive-900"><i class="fa-solid fa-book-open text-[#607456] w-5"></i> ${tr('Jadwal Kuliah (10 menit sebelum masuk)', 'جدول المحاضرات (قبل ١٠ دقائق)', 'Class Schedule (10 mins before)')}</span>
+            <input type="checkbox" data-pref="kelas" ${prefs.kelas ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
+          </label>
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
+            <span class="font-bold text-olive-900"><i class="fa-solid fa-hourglass-half text-[#607456] w-5"></i> ${tr('Jadwal Ujian (H-1 & Hari Ujian)', 'جدول الاختبارات (قبل بيوم ويوم الاختبار)', 'Exam Schedule (1 Day Before & Exam Day)')}</span>
+            <input type="checkbox" data-pref="ujian" ${prefs.ujian ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
+          </label>
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
+            <span class="font-bold text-olive-900"><i class="fa-solid fa-list-check text-[#607456] w-5"></i> ${tr('Hari Deadline Tugas (H-1 & Hari H)', 'موعد تسليم الواجبات (قبل بيوم ويوم التسليم)', 'Task Deadlines (1 Day Before & Due Date)')}</span>
+            <input type="checkbox" data-pref="tugas" ${prefs.tugas ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
+          </label>
+        </div>
+
+        ${perm === 'granted' ? `
+          <button type="button" id="btnTestQwmNotif" class="w-full bg-cream-200 hover:bg-[#607456] text-olive-900 hover:text-cream-100 font-extrabold py-2.5 px-4 rounded-xl text-xs border border-olive-300 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-paper-plane"></i> <span>${tr('Tes Munculkan Notifikasi Sekarang', 'تجربة إرسال إشعار الآن', 'Send Test Notification Now')}</span>
+          </button>
+        ` : ''}
+      </div>
+    `;
+
+    overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+    overlay.querySelector('#closeNotifModalBtn').onclick = () => overlay.remove();
+
+    const enableBtn = overlay.querySelector('#btnEnableNotifInsideModal');
+    if (enableBtn) {
+      enableBtn.onclick = async () => {
+        overlay.remove();
+        await window.requestQwmNotificationPermission();
+      };
+    }
+
+    const testBtn = overlay.querySelector('#btnTestQwmNotif');
+    if (testBtn) {
+      testBtn.onclick = async () => {
+        await dispatchSystemNotification(
+          '',
+          tr('🔔 Tes Notifikasi QOWWAMOON', '🔔 تجربة إشعارات قوامون', '🔔 QOWWAMOON Test Notification'),
+          tr('Alhamdulillah! Notifikasi HP sudah berjalan normal.', 'الحمد لله! الإشعارات تعمل بنجاح على جهازك.', 'Alhamdulillah! Phone notifications are working properly.'),
+          'beranda'
+        );
+      };
+    }
+
+    overlay.querySelectorAll('input[data-pref]').forEach(chk => {
+      chk.onchange = () => {
+        const cur = getPrefs();
+        cur[chk.getAttribute('data-pref')] = chk.checked;
+        savePrefs(cur);
+        showToast(tr('Pengaturan notifikasi disimpan.', 'تم حفظ إعدادات الإشعارات.', 'Notification settings saved.'));
+      };
+    });
+
+    document.body.appendChild(overlay);
+  };
+
+  // Show unobtrusive floating prompt pill if permission is still 'default'
+  function maybeShowNotifPromptPill() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    if (localStorage.getItem('qow_notif_pill_dismissed') === '1') return;
+    if (typeof accessMode === 'undefined' || !accessMode || accessMode === 'masul') return;
+    if (document.getElementById('qwmNotifPromptPill')) return;
+
+    const pill = document.createElement('div');
+    pill.id = 'qwmNotifPromptPill';
+    pill.style.cssText = 'position:fixed;left:14px;bottom:56px;z-index:9989;display:flex;align-items:center;gap:6px;background:' + GREEN + ';color:' + CREAM + ';border:1px solid rgba(238,224,204,.35);border-radius:999px;padding:8px 8px 8px 14px;font-weight:800;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.25)';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.cssText = 'background:none;border:0;color:inherit;font:inherit;cursor:pointer;display:flex;align-items:center;gap:6px';
+    btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span>' + tr('Aktifkan Notifikasi HP', 'تفعيل إشعارات الهاتف', 'Enable Phone Notifications') + '</span>';
+    btn.onclick = () => window.requestQwmNotificationPermission();
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Tutup');
+    close.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:0 6px;cursor:pointer';
+    close.onclick = () => {
+      localStorage.setItem('qow_notif_pill_dismissed', '1');
+      pill.remove();
+    };
+
+    pill.append(btn, close);
+    document.body.appendChild(pill);
+  }
+
+  // Handle deep link section navigation when user taps a notification (?sec=...)
+  function handleNotificationDeepLink() {
+    try {
+      const params = new URLSearchParams(location.search);
+      const sec = params.get('sec');
+      if (sec && typeof accessMode !== 'undefined' && (accessMode === 'thullab' || accessMode === 'guest')) {
+        if (typeof switchSection === 'function') {
+          switchSection(sec);
+        }
+        history.replaceState(null, '', location.pathname);
+      }
+    } catch (e) {}
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', event => {
+      if (event.data && event.data.type === 'NAVIGATE_SECTION' && event.data.section) {
+        if (typeof switchSection === 'function' && accessMode && accessMode !== 'masul') {
+          switchSection(event.data.section);
+        }
+      }
+    });
+  }
+
+  // Hook into renderAnnouncement & renderKasReminderPopup so Firebase real-time updates trigger phone alerts immediately
+  const origRenderAnn = window.renderAnnouncement;
+  if (typeof origRenderAnn === 'function') {
+    window.renderAnnouncement = function () {
+      const r = origRenderAnn.apply(this, arguments);
+      try { window.runQwmAutoNotificationCheck(); } catch (e) {}
+      return r;
+    };
+  }
+
+  const origRenderKasRem = window.renderKasReminderPopup;
+  if (typeof origRenderKasRem === 'function') {
+    window.renderKasReminderPopup = function () {
+      const r = origRenderKasRem.apply(this, arguments);
+      try { window.runQwmAutoNotificationCheck(); } catch (e) {}
+      return r;
+    };
+  }
+
+  window.addEventListener('load', () => {
+    updateBellIndicator();
+    setTimeout(() => {
+      handleNotificationDeepLink();
+      maybeShowNotifPromptPill();
+      window.runQwmAutoNotificationCheck();
+    }, 1200);
+  });
+
+  // Periodic background check every 15 seconds for class sessions, exams, deadlines & announcements
+  setInterval(() => {
+    try {
+      maybeShowNotifPromptPill();
+      window.runQwmAutoNotificationCheck();
+    } catch (e) {}
+  }, 15000);
+})();
+</script>
+<!-- ===== AKHIR NOTIFIKASI OTOMATIS HP ===== -->
+
 </body>
 </html>
