@@ -128,32 +128,29 @@
             }
         }
     </style>
-    <!-- OneSignal Web Push SDK v16 (Optimized for Android & iOS PWA) -->
+    <!-- OneSignal Web Push SDK v16 -->
+    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
-      // Bersihkan sw.js lama agar tidak bentrok dengan OneSignalSDKWorker.js di iPhone/Safari
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function(regs) {
-          regs.forEach(function(reg) {
-            var url = (reg.active && reg.active.scriptURL) || (reg.installing && reg.installing.scriptURL) || (reg.waiting && reg.waiting.scriptURL) || '';
-            if (url.indexOf('/sw.js') !== -1) { reg.unregister().catch(function(){}); }
-          });
-        }).catch(function(){});
-      }
       window.__qwmOneSignal = null;
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
         window.__qwmOneSignal = OneSignal;
         await OneSignal.init({
           appId: "4b1c7087-f447-4a93-8c2f-240d5c231e80",
+          allowLocalhostAsSecureOrigin: true,
         });
         try {
+          if (OneSignal.User && OneSignal.User.PushSubscription && typeof OneSignal.User.PushSubscription.addEventListener === 'function') {
+            OneSignal.User.PushSubscription.addEventListener('change', function() {
+              try { if (typeof window.runQwmAutoNotificationCheck === 'function') window.runQwmAutoNotificationCheck(); } catch (e) {}
+            });
+          }
           if (typeof window.runQwmAutoNotificationCheck === 'function') {
             window.runQwmAutoNotificationCheck();
           }
         } catch (e) {}
       });
     </script>
-    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body class="min-h-screen flex flex-col pb-12 selection:bg-olive-500 selection:text-cream-100">
 
@@ -8902,6 +8899,23 @@ window.openMemberPhotoPopup = function () {
   const SENT_PREFIX = 'qow_notif_sent_v1_';
   const GREEN = '#607456', CREAM = '#FAF6F0', INK = '#2a3226';
 
+  const isIOSDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const isStandaloneApp = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+
+  function getOneSignalSubInfo() {
+    const os = window.__qwmOneSignal || window.OneSignal;
+    try {
+      if (os && os.User && os.User.PushSubscription) {
+        return {
+          ready: true,
+          optedIn: !!os.User.PushSubscription.optedIn,
+          id: os.User.PushSubscription.id || ''
+        };
+      }
+    } catch (e) {}
+    return { ready: false, optedIn: false, id: '' };
+  }
+
   function getPrefs() {
     try {
       const saved = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
@@ -8952,6 +8966,23 @@ window.openMemberPhotoPopup = function () {
     }
   }
 
+  async function getActiveSwRegistration() {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+      const existing = await navigator.serviceWorker.getRegistration('/');
+      if (existing && (existing.active || existing.waiting || existing.installing)) {
+        if (existing.active) return existing;
+      }
+      const readyReg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise(resolve => setTimeout(() => resolve(null), 2000))
+      ]);
+      return readyReg || existing || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function dispatchSystemNotification(tag, title, body, section) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     if (tag && wasSent(tag)) return false;
@@ -8968,22 +8999,18 @@ window.openMemberPhotoPopup = function () {
     };
 
     try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        if (reg && typeof reg.showNotification === 'function') {
-          await reg.showNotification(title, options);
-          return true;
-        }
+      const reg = await getActiveSwRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
       }
+    } catch (e) {}
+
+    try {
       new Notification(title, options);
       return true;
-    } catch (e) {
-      try {
-        new Notification(title, options);
-        return true;
-      } catch (e2) {
-        return false;
-      }
+    } catch (e2) {
+      return false;
     }
   }
 
@@ -9002,7 +9029,7 @@ window.openMemberPhotoPopup = function () {
     if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
 
     // 2. DD/MM/YYYY or DD-MM-YYYY
-    const dmyMatch = raw.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    const dmyMatch = raw.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
     if (dmyMatch) {
       return `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
     }
@@ -9022,7 +9049,7 @@ window.openMemberPhotoPopup = function () {
       november: 11, nov: 11,
       desember: 12, des: 12, december: 12, dec: 12
     };
-    const textDateMatch = low.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    const textDateMatch = low.match(/\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b/);
     if (textDateMatch && monthMap[textDateMatch[2]]) {
       const mm = String(monthMap[textDateMatch[2]]).padStart(2, '0');
       const dd = String(textDateMatch[1]).padStart(2, '0');
@@ -9030,11 +9057,11 @@ window.openMemberPhotoPopup = function () {
     }
 
     // 4. Relative: "hari ini" / "today"
-    if (/(hari ini|today|اليوم)/i.test(raw)) {
+    if (/\b(hari ini|today|اليوم)\b/i.test(raw)) {
       return localTodayIso();
     }
     // 5. Relative: "besok" / "tomorrow"
-    if (/(besok|tomorrow|غدا|غداً)/i.test(raw)) {
+    if (/\b(besok|tomorrow|غدا|غداً)\b/i.test(raw)) {
       const d = new Date();
       d.setDate(d.getDate() + 1);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -9066,7 +9093,7 @@ window.openMemberPhotoPopup = function () {
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
   }
 
-  // Main Automatic Checker across all 4 categories
+  // Main Automatic Checker across all categories
   window.runQwmAutoNotificationCheck = function () {
     updateBellIndicator();
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -9134,7 +9161,6 @@ window.openMemberPhotoPopup = function () {
           if (!slotObj || !slotObj.maddahKey || !maddahCatalog[slotObj.maddahKey]) return;
           const startMin = starts[idx];
           const minsUntilStart = startMin - curMins;
-          // Trigger between 10 mins before start and 2 mins after start
           if (minsUntilStart <= 10 && minsUntilStart >= -2) {
             const mad = maddahCatalog[slotObj.maddahKey];
             const mName = mad.name[currentLang] || mad.name.id;
@@ -9162,9 +9188,8 @@ window.openMemberPhotoPopup = function () {
         const exDateIso = ex.startIso.slice(0, 10);
         const exTitle = (ex.title && (ex.title[currentLang] || ex.title.id)) || 'Ujian';
         const endMs = new Date(ex.endIso || ex.startIso).getTime();
-        if (Date.now() > endMs) return; // Sudah selesai
+        if (Date.now() > endMs) return;
 
-        // H-1 reminder (mulai jam 07:00 pagi sehari sebelum ujian)
         if (exDateIso === tomorrowIso && curMins >= 7 * 60) {
           const title = tr(
             `📝 Besok Ujian (${ex.type.toUpperCase()})`,
@@ -9175,7 +9200,6 @@ window.openMemberPhotoPopup = function () {
           dispatchSystemNotification(`exam_h1_${ex.startIso}_${ex.title.id}`, title, body, 'jadwal-ujian');
         }
 
-        // Hari-H reminder (mulai jam 06:00 pagi di hari ujian)
         if (exDateIso === todayIso && curMins >= 6 * 60) {
           const title = tr(
             `🚨 Hari Ini Ujian (${ex.type.toUpperCase()})`,
@@ -9195,7 +9219,7 @@ window.openMemberPhotoPopup = function () {
         : {};
 
       todoTasksMaster.forEach(t => {
-        if (accessMode === 'thullab' && myChecks[t.id]) return; // Sudah dikerjakan
+        if (accessMode === 'thullab' && myChecks[t.id]) return;
         const dlIso = resolveTaskDeadlineIso(t);
         if (!dlIso) return;
 
@@ -9223,56 +9247,46 @@ window.openMemberPhotoPopup = function () {
     }
   };
 
-  const isIOSDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '');
-  const isStandaloneApp = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-
-  function getOneSignalSubInfo() {
-    const os = window.__qwmOneSignal || window.OneSignal;
-    try {
-      if (os && os.User && os.User.PushSubscription) {
-        return {
-          ready: true,
-          optedIn: !!os.User.PushSubscription.optedIn,
-          id: os.User.PushSubscription.id || ''
-        };
-      }
-    } catch (e) {}
-    return { ready: false, optedIn: false, id: '' };
-  }
-
-  // Request permission via OneSignal v16 (CRITICAL for iOS Safari PWA subscription)
+  // Request permission cleanly (preserves iOS Safari user gesture & subscribes OneSignal v16)
   window.requestQwmNotificationPermission = async function () {
     if (isIOSDevice() && !isStandaloneApp()) {
       openNotifSettingsModal();
       return;
     }
     if (!('Notification' in window)) {
-      showToast(tr('Browser/perangkat ini belum mendukung notifikasi. Di iPhone, buka dari ikon Layar Utama (Add to Home Screen).', 'هذا المتصفح لا يدعم الإشعارات. على آيفون افتح التطبيق من الشاشة الرئيسية.', 'Notifications require installing to Home Screen on iPhone.'), 'error');
+      showToast(tr('Browser/perangkat ini belum mendukung notifikasi. Di iPhone, buka dari ikon Layar Utama.', 'هذا المتصفح لا يدعم الإشعارات. على آيفون افتح التطبيق من الشاشة الرئيسية.', 'Notifications require installing to Home Screen on iPhone.'), 'error');
       return;
     }
 
     const os = window.__qwmOneSignal || window.OneSignal;
-    try {
-      if (os && os.Notifications && typeof os.Notifications.requestPermission === 'function') {
-        await os.Notifications.requestPermission();
-        if (os.User && os.User.PushSubscription && typeof os.User.PushSubscription.optIn === 'function') {
-          await os.User.PushSubscription.optIn();
+    let perm = Notification.permission;
+
+    if (perm === 'default') {
+      try {
+        if (os && os.Notifications && typeof os.Notifications.requestPermission === 'function') {
+          await os.Notifications.requestPermission();
+        } else {
+          await Notification.requestPermission();
         }
-      } else {
-        // Fallback if OneSignal SDK hasn't loaded yet
-        await Notification.requestPermission();
-        window.OneSignalDeferred = window.OneSignalDeferred || [];
-        window.OneSignalDeferred.push(async function(OneSignal) {
-          try { await OneSignal.User.PushSubscription.optIn(); } catch (e) {}
-        });
-      }
-    } catch (e) {
-      if (Notification.permission === 'default') {
+      } catch (e) {
         try { await Notification.requestPermission(); } catch (e2) {}
       }
+      perm = Notification.permission;
     }
 
-    const perm = Notification.permission;
+    if (perm === 'granted') {
+      try {
+        if (os && os.User && os.User.PushSubscription && typeof os.User.PushSubscription.optIn === 'function') {
+          await os.User.PushSubscription.optIn();
+        } else {
+          window.OneSignalDeferred = window.OneSignalDeferred || [];
+          window.OneSignalDeferred.push(async function(OneSignal) {
+            try { await OneSignal.User.PushSubscription.optIn(); } catch (e) {}
+          });
+        }
+      } catch (e) {}
+    }
+
     updateBellIndicator();
     const pill = document.getElementById('qwmNotifPromptPill');
     if (pill) pill.remove();
@@ -9291,7 +9305,7 @@ window.openMemberPhotoPopup = function () {
       showToast(tr('Notifikasi HP berhasil diaktifkan!', 'تم تفعيل الإشعارات بنجاح!', 'Phone notifications enabled!'));
       window.runQwmAutoNotificationCheck();
     } else if (perm === 'denied') {
-      showToast(tr('Izin notifikasi ditolak. Di iPhone, aktifkan lewat Pengaturan > Notifikasi > Qowwamoon.', 'تم رفض إذن الإشعارات. فعّله من إعدادات الجهاز.', 'Notification permission denied. Enable it in device Settings.'), 'error');
+      showToast(tr('Izin notifikasi ditolak. Aktifkan lewat Pengaturan HP / Browser.', 'تم رفض إذن الإشعارات. فعّله من إعدادات الجهاز.', 'Notification permission denied. Enable it in device Settings.'), 'error');
     }
   };
 
@@ -9304,7 +9318,6 @@ window.openMemberPhotoPopup = function () {
       await window.requestQwmNotificationPermission();
       return;
     }
-    // If browser permission is granted on iOS/Android, also ensure OneSignal subscription is opted in
     if ('Notification' in window && Notification.permission === 'granted') {
       const sub = getOneSignalSubInfo();
       if (sub.ready && !sub.optedIn) {
@@ -9443,8 +9456,10 @@ window.openMemberPhotoPopup = function () {
         try {
           if (os && os.User && os.User.PushSubscription) {
             await os.User.PushSubscription.optIn();
+            showToast(tr('Koneksi push berhasil disambungkan ulang!', 'تم إعادة ربط الإشعارات بنجاح!', 'Push connection re-synced!'));
+          } else {
+            showToast(tr('OneSignal sedang memuat. Tunggu 3 detik lalu ketuk lagi.', 'جارٍ تحميل OneSignal. انتظر ٣ ثوانٍ ثم حاول مرة أخرى.', 'OneSignal is loading. Wait 3 seconds and try again.'), 'error');
           }
-          showToast(tr('Mencoba menyambungkan ulang notifikasi push...', 'جارٍ إعادة ربط الإشعارات...', 'Reconnecting push notifications...'));
           setTimeout(() => openNotifSettingsModal(), 1200);
         } catch (e) {
           showToast(tr('Gagal menyambungkan. Coba tutup lalu buka ulang aplikasi.', 'تعذّر الربط. أعد فتح التطبيق.', 'Failed to connect. Try reopening the app.'), 'error');
@@ -9455,12 +9470,15 @@ window.openMemberPhotoPopup = function () {
     const testBtn = overlay.querySelector('#btnTestQwmNotif');
     if (testBtn) {
       testBtn.onclick = async () => {
-        await dispatchSystemNotification(
+        const ok = await dispatchSystemNotification(
           '',
           tr('🔔 Tes Notifikasi QOWWAMOON', '🔔 تجربة إشعارات قوامون', '🔔 QOWWAMOON Test Notification'),
           tr('Alhamdulillah! Notifikasi HP sudah berjalan normal.', 'الحمد لله! الإشعارات تعمل بنجاح على جهازك.', 'Alhamdulillah! Phone notifications are working properly.'),
           'beranda'
         );
+        if (!ok) {
+          showToast(tr('Notifikasi lokal gagal tampil. Coba tutup lalu buka ulang aplikasi, atau tes kirim Push dari dashboard OneSignal.', 'تعذّر عرض الإشعار المحلي.', 'Local notification failed. Try reopening the app or test via OneSignal dashboard.'), 'error');
+        }
       };
     }
 
