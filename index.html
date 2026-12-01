@@ -8245,6 +8245,10 @@
 </script>
 <!-- ================= AKHIR SINKRONISASI KALENDER BERANDA & KALDIK MAS'UL ================= -->
 
+<script>
+window.LANG = function () { return (typeof currentLang !== 'undefined') ? currentLang : 'id'; };
+window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ? (ar || id) : l === 'en' ? (en || id) : id; };
+</script>
 <!-- ===== FITUR TAMBAHAN: PENGUMUMAN, CADANGAN, REKAP KAS, EDIT BANK SOAL, PWA ===== -->
 <script>
 (function () {
@@ -8292,23 +8296,23 @@
   const isKetua = () => { try { return accessMode === 'thullab' && PENGUMUMAN_IDS.includes(String(loggedInStudentId)); } catch (e) { return false; } };
   const myName = () => { try { const me = students.find(x => String(x.id) === String(loggedInStudentId)); return me ? me.name : ''; } catch (e) { return ''; } };
   const getAnn = () => { try { return JSON.parse(localStorage.getItem(ANN_KEY)) || {}; } catch (e) { return {}; } };
-  const tglAnn = ts => new Date(ts || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const tglAnn = ts => new Date(ts || Date.now()).toLocaleDateString(({ id: 'id-ID', ar: 'ar-EG', en: 'en-GB' })[window.LANG()] || 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   window.renderAnnouncement = function () {
     const sec = $('sec-beranda'); if (!sec) return;
     let box = $('annBanner'); const a = getAnn();
     if (!a.text) { if (box) box.remove(); return; }
     if (!box) { box = document.createElement('div'); box.id = 'annBanner'; sec.insertBefore(box, sec.firstChild); }
-    box.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + GREEN + ';color:' + CREAM + ';border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)';
+    box.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + GREEN + ';color:' + CREAM + ';border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)'; box.dir = window.LANG() === 'ar' ? 'rtl' : 'ltr';
     box.innerHTML = '<i class="fa-solid fa-bullhorn" style="margin-top:3px"></i><div style="flex:1"><div data-h style="font-size:10px;font-weight:800;opacity:.85;margin-bottom:3px"></div><div data-t style="font-weight:700;font-size:14px;white-space:pre-line;line-height:1.5"></div></div>';
-    box.querySelector('[data-h]').textContent = 'Pengumuman dari ' + (a.by || 'Ketua Kelas') + ' • ' + tglAnn(a.ts);
+    box.querySelector('[data-h]').textContent = tr('Pengumuman dari Rois Fasl', 'إعلان من رئيس الفصل (Rois Fasl)', 'Announcement from the Class Head (Rois Fasl)') + ' • ' + tglAnn(a.ts);
     box.querySelector('[data-t]').textContent = a.text;
     // popup sekali sehari untuk pengumuman "Penting"
     const stamp = a.id + '|' + localTodayIso();
     if (!a.important || localStorage.getItem('qow_ann_day') === stamp || $('annPopup')) return;
     if (typeof accessMode === 'undefined' || !accessMode) return;
-    const d = document.createElement('div'); d.id = 'annPopup'; d.style.cssText = OV;
-    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bullhorn"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px" data-ttl>Pengumuman</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55;white-space:pre-line;text-align:left"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">Oke, mengerti</button></div>';
-    d.querySelector('[data-b]').textContent = a.text; d.querySelector('[data-ttl]').textContent = 'Pengumuman dari ' + (a.by || 'Ketua Kelas');
+    const d = document.createElement('div'); d.id = 'annPopup'; d.style.cssText = OV; d.dir = window.LANG() === 'ar' ? 'rtl' : 'ltr';
+    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bullhorn"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px" data-ttl>Pengumuman</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55;white-space:pre-line;text-align:start"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">' + tr('Oke, mengerti', 'حسنًا، فهمت', 'Got it') + '</button></div>';
+    d.querySelector('[data-b]').textContent = a.text; d.querySelector('[data-ttl]').textContent = tr('Pengumuman dari Rois Fasl', 'إعلان من رئيس الفصل (Rois Fasl)', 'Announcement from the Class Head (Rois Fasl)');
     const close = () => { localStorage.setItem('qow_ann_day', stamp); d.remove(); };
     d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
     document.body.appendChild(d);
@@ -8367,6 +8371,9 @@
   const BLN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const mn = k => Number(String(k).replace(/^y28_/, '').replace('m', ''));
   const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
+  const BLN_AR = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const BLN_EN = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monName = k => (window.LANG() === 'ar' ? BLN_AR : window.LANG() === 'en' ? BLN_EN : BLN)[mn(k)];
   let kasMsg = '', kasSel = { key: '', name: '' };
   const REM_KEY = 'qow_expenses_kasreminder_v1'; // awalan qow_expenses_ = boleh ditulis Bendahara (aturan Firebase)
   const pageStart = Date.now();
@@ -8434,13 +8441,15 @@
     const me = students.find(s => String(s.id) === String(loggedInStudentId)); if (!me) return;
     const months = getKasMonthsForYear(r.year), i = months.findIndex(m => m.key === r.upTo); if (i < 0) return clear();
     const un = months.slice(0, i + 1).filter(m => !me[m.key]); if (!un.length) return clear();
-    const text = 'Kas kelas bulan ' + un.map(m => BLN[mn(m.key)]).join(', ') + ' ' + r.year + ' belum tercatat (' + un.length + ' bulan, ' + rp(un.length * MONTHLY_FEE) + '). Mohon diserahkan kepada Bendahara.';
+    const lg = window.LANG(), ml = un.map(m => monName(m.key)).join(lg === 'ar' ? '، ' : ', '), amt = rp(un.length * MONTHLY_FEE);
+    const text = lg === 'ar' ? 'لم يُسجَّل صندوق الفصل لشهر ' + ml + ' ' + r.year + ' (' + un.length + ' شهر، ' + amt + '). يُرجى تسليمه إلى أمين الصندوق.' : lg === 'en' ? 'Class cash for ' + ml + ' ' + r.year + ' has not been recorded (' + un.length + ' month(s), ' + amt + '). Please hand it over to the Treasurer.' : 'Kas kelas bulan ' + ml + ' ' + r.year + ' belum tercatat (' + un.length + ' bulan, ' + amt + '). Mohon diserahkan kepada Bendahara.';
     remCard(text);
     const stamp = r.id + '|' + localTodayIso();
     if (localStorage.getItem('qow_kasrem_day') === stamp || $('kasRemPopup')) return;
     const d = document.createElement('div'); d.id = 'kasRemPopup'; d.style.cssText = OV;
-    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bell"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px">Pengingat Kas dari Bendahara</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">Oke, mengerti</button></div>';
-    d.querySelector('[data-b]').textContent = "Assalamu'alaikum " + me.name + '. ' + text + ' Jazakallahu khairan.';
+    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bell"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px">' + tr('Pengingat Kas dari Bendahara', 'تذكير الصندوق من أمين الصندوق', 'Cash reminder from the Treasurer') + '</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">' + tr('Oke, mengerti', 'حسنًا، فهمت', 'Got it') + '</button></div>';
+    d.querySelector('[data-b]').textContent = tr("Assalamu'alaikum ", 'السلام عليكم ', "Assalamu'alaikum ") + me.name + '. ' + text + tr(' Jazakallahu khairan.', ' جزاك الله خيرًا.', ' Jazakallahu khairan.');
+    d.dir = lg === 'ar' ? 'rtl' : 'ltr';
     const close = () => { localStorage.setItem('qow_kasrem_day', stamp); d.remove(); };
     d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
     document.body.appendChild(d);
@@ -8494,9 +8503,9 @@
     x.onclick = () => { localStorage.setItem('qow_pwa_dismissed', '1'); pill.remove(); };
     pill.append(t, x); document.body.appendChild(pill);
   }
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; showPill('Pasang aplikasi', async () => { dip.prompt(); try { await dip.userChoice; } catch (e2) {} if (pill) { pill.remove(); pill = null; } }); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); dip = e; showPill(tr('Pasang aplikasi', 'تثبيت التطبيق', 'Install app'), async () => { dip.prompt(); try { await dip.userChoice; } catch (e2) {} if (pill) { pill.remove(); pill = null; } }); });
   window.addEventListener('appinstalled', () => { if (pill) { pill.remove(); pill = null; } });
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) window.addEventListener('load', () => showPill('Pasang di layar utama', () => alert('Di iPhone/iPad (Safari): ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".')));
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) window.addEventListener('load', () => showPill(tr('Pasang di layar utama', 'أضف إلى الشاشة الرئيسية', 'Add to Home Screen'), () => alert(tr('Di iPhone/iPad (Safari): ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".', 'على آيفون/آيباد (سفاري): اضغط زر المشاركة ثم اختر «إضافة إلى الشاشة الرئيسية».', 'On iPhone/iPad (Safari): tap the Share button, then choose "Add to Home Screen".'))));
 })();
 </script>
 <!-- ===== POPUP FOTO PROFIL ===== -->
@@ -8541,12 +8550,12 @@ window.openMemberPhotoPopup = function () {
   async function copy(t) {
     try { await navigator.clipboard.writeText(t); }
     catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e2) {} a.remove(); }
-    toast('Link disalin');
+    toast(tr('Link disalin', 'تم نسخ الرابط', 'Link copied'));
   }
 
   window.openFaedahShareMenu = function () {
     const it = getItem(); if (!it) return;
-    const d = sheet('<div style="font-weight:800;color:' + INK + '">Bagikan Daily Faedah</div><button data-a="share" style="' + B + '">Bagikan link</button><button data-a="copy" style="' + B + '">Salin link</button><button data-a="img" style="' + B + '">Buat gambar</button><button data-a="x" style="' + B + ';border-color:#bbb">Tutup</button>');
+    const d = sheet('<div style="font-weight:800;color:' + INK + '">' + tr('Bagikan Daily Faedah', 'مشاركة الفائدة اليومية', 'Share Daily Faedah') + '</div><button data-a="share" style="' + B + '">' + tr('Bagikan link', 'مشاركة الرابط', 'Share link') + '</button><button data-a="copy" style="' + B + '">' + tr('Salin link', 'نسخ الرابط', 'Copy link') + '</button><button data-a="img" style="' + B + '">' + tr('Buat gambar', 'إنشاء صورة', 'Create image') + '</button><button data-a="x" style="' + B + ';border-color:#bbb">' + tr('Tutup', 'إغلاق', 'Close') + '</button>');
     d.onclick = async e => {
       const a = e.target.dataset && e.target.dataset.a;
       if (e.target === d || a === 'x') return d.remove();
@@ -8624,7 +8633,7 @@ window.openMemberPhotoPopup = function () {
       for (const r of rows) { if (h + r.lh > avail - 70) break; keep.push(r); h += r.lh; }
       while (keep.length && !keep[keep.length - 1].t) keep.pop();
       if (keep.length) keep[keep.length - 1] = Object.assign({}, keep[keep.length - 1], { t: keep[keep.length - 1].t + ' …' });
-      keep.push({ t: 'baca selengkapnya di web', font: '600 30px ' + LA, col: GREEN, dir: 'ltr', lh: 50 });
+      keep.push({ t: tr('baca selengkapnya di web', 'اقرأ المزيد في الموقع', 'read more on the web'), font: '600 30px ' + LA, col: GREEN, dir: 'ltr', lh: 50 });
       rows = keep;
     }
     let y = top0 + Math.max(0, (avail - hOf(rows)) / 2);
@@ -8646,7 +8655,7 @@ window.openMemberPhotoPopup = function () {
     else { c.fillStyle = GREEN; c.font = '800 48px ' + LA; c.textAlign = 'center'; c.fillText((name || '?').charAt(0).toUpperCase(), x0 + R, cy - 26); }
     c.restore();
     c.beginPath(); c.arc(x0 + R, cy, R, 0, Math.PI * 2); c.lineWidth = 4; c.strokeStyle = GREEN; c.stroke();
-    c.textAlign = 'left'; c.fillStyle = '#7b8a73'; c.font = '500 26px ' + LA; c.fillText('Ditulis oleh', x0 + R * 2 + 28, cy - 38);
+    c.textAlign = 'left'; c.fillStyle = '#7b8a73'; c.font = '500 26px ' + LA; c.fillText(tr('Ditulis oleh', 'كتبه', 'Written by'), x0 + R * 2 + 28, cy - 38);
     c.fillStyle = INK; c.font = '700 38px ' + LA; c.fillText(name, x0 + R * 2 + 28, cy + 2, nw);
     c.textAlign = 'center'; c.fillStyle = GREEN; c.font = 'italic 800 30px ' + LA; c.fillText('\u201CBeyond the Moon, Being Qowwamoon\u201D', W / 2, H - pad - 42);
     return cv;
@@ -8654,12 +8663,12 @@ window.openMemberPhotoPopup = function () {
 
   async function imageDialog(it) {
     let fmt = 'story', cv = null;
-    const d = sheet('<div style="font-weight:800;color:' + INK + '">Gambar Daily Faedah</div><div style="display:flex;gap:8px;margin:8px 0"><button data-a="story" style="' + B + ';margin:0">9:16 Story</button><button data-a="square" style="' + B + ';margin:0">1:1 Postingan</button></div><div data-p style="text-align:center;min-height:80px;color:#777;font-size:13px">Membuat gambar…</div><button data-a="shareimg" style="' + BG + '">Bagikan gambar</button><button data-a="save" style="' + B + '">Simpan gambar</button><button data-a="x" style="' + B + ';border-color:#bbb">Tutup</button>');
+    const d = sheet('<div style="font-weight:800;color:' + INK + '">' + tr('Gambar Daily Faedah', 'صورة الفائدة اليومية', 'Daily Faedah image') + '</div><div style="display:flex;gap:8px;margin:8px 0"><button data-a="story" style="' + B + ';margin:0">' + tr('9:16 Story', '9:16 ستوري', '9:16 Story') + '</button><button data-a="square" style="' + B + ';margin:0">' + tr('1:1 Postingan', '1:1 منشور', '1:1 Post') + '</button></div><div data-p style="text-align:center;min-height:80px;color:#777;font-size:13px">' + tr('Membuat gambar…', 'جارٍ إنشاء الصورة…', 'Creating image…') + '</div><button data-a="shareimg" style="' + BG + '">' + tr('Bagikan gambar', 'مشاركة الصورة', 'Share image') + '</button><button data-a="save" style="' + B + '">' + tr('Simpan gambar', 'حفظ الصورة', 'Save image') + '</button><button data-a="x" style="' + B + ';border-color:#bbb">' + tr('Tutup', 'إغلاق', 'Close') + '</button>');
     const canFiles = navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.png', { type: 'image/png' })] });
     if (!canFiles) d.querySelector('[data-a="shareimg"]').style.display = 'none';
     const blob = () => new Promise(r => cv.toBlob(r, 'image/png'));
     const draw = async () => {
-      const p = d.querySelector('[data-p]'); p.textContent = 'Membuat gambar…';
+      const p = d.querySelector('[data-p]'); p.textContent = tr('Membuat gambar…', 'جارٍ إنشاء الصورة…', 'Creating image…');
       cv = await render(it, fmt); cv.style.cssText = 'max-width:100%;max-height:48vh;border-radius:10px;border:1px solid #ddd'; p.textContent = ''; p.appendChild(cv);
     };
     d.onclick = async e => {
@@ -8677,11 +8686,11 @@ window.openMemberPhotoPopup = function () {
   window.openFaedahReaderModal = function (id) {
     const it = dailyFaedahList.find(f => f.id === id) || dailyFaedahList[0]; curId = it && it.id;
     o.apply(this, arguments);
-    if (!$('faedahShareBtn')) {
+    if ($('faedahShareBtn')) { $('faedahShareBtn').innerHTML = '<i class="fa-solid fa-share-nodes"></i> ' + tr('Bagikan', 'مشاركة', 'Share'); } else {
       const box = $('faedahModalAuthorBox'); if (!box) return;
       const b = document.createElement('button'); b.id = 'faedahShareBtn'; b.type = 'button';
       b.style.cssText = 'width:100%;padding:10px;border-radius:12px;background:' + GREEN + ';color:#fff;font-weight:800;font-size:14px';
-      b.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Bagikan'; b.onclick = () => openFaedahShareMenu();
+      b.innerHTML = '<i class="fa-solid fa-share-nodes"></i> ' + tr('Bagikan', 'مشاركة', 'Share'); b.onclick = () => openFaedahShareMenu();
       box.insertAdjacentElement('afterend', b);
     }
   };
@@ -8694,7 +8703,7 @@ window.openMemberPhotoPopup = function () {
     const tryOpen = () => {
       if (dailyFaedahList.find(f => f.id === id)) { openFaedahReaderModal(id); history.replaceState(null, '', location.pathname); }
       else if (n++ < 20) setTimeout(tryOpen, 500);
-      else { toast('Faedah tidak ditemukan.', 'error'); history.replaceState(null, '', location.pathname); }
+      else { toast(tr('Faedah tidak ditemukan.', 'لم يتم العثور على الفائدة.', 'Daily Faedah not found.'), 'error'); history.replaceState(null, '', location.pathname); }
     };
     setTimeout(tryOpen, 300);
   });
@@ -8728,7 +8737,7 @@ window.openMemberPhotoPopup = function () {
   const orig = Storage.prototype.setItem;
   const toast = m => { try { showToast(m, 'error'); } catch (e) {} };
   const em = () => (auth && auth.currentUser && auth.currentUser.email) || '';
-  const canData = k => k === 'qow_announcement_v1' ? em() === EM.ketua : k === 'qow_maddah_att_v6' ? em() === EM.masul : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
+  const canData = k => k === 'qow_custom_taqwim_v2' ? (em() === EM.masul || em() === EM.pengurus) : k === 'qow_announcement_v1' ? em() === EM.ketua : k === 'qow_maddah_att_v6' ? em() === EM.masul : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
   const canon = o => { const r = {}; Object.keys(o).sort().forEach(k => r[k] = o[k]); return JSON.stringify(r); };
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
@@ -8740,6 +8749,7 @@ window.openMemberPhotoPopup = function () {
   Storage.prototype.setItem = function (k, v) {
     orig.call(this, k, v);
     if (ON && ready >= 3 && !applying && this === localStorage && (k in S || k === STU)) push(k, String(v));
+    if (k === 'qow_custom_taqwim_v2' && ON && !applying && this === localStorage) setTimeout(() => { if (ready >= 3 && last[k] !== localStorage.getItem(k)) toast(tr('Perubahan kaldik belum tersimpan ke server (hanya di perangkat ini). Masuk lewat Portal Mas\'ul atau Mode Pengurus, lalu simpan ulang.', 'لم تُحفظ تعديلات التقويم على الخادم (على هذا الجهاز فقط). ادخل عبر بوابة المسؤول أو وضع الإدارة ثم احفظ مرة أخرى.', 'Calendar changes are not saved to the server yet (this device only). Sign in via the Mas\'ul Portal or Admin Mode, then save again.')); }, 3500);
   };
 
   async function put(col, id, j, memo, seen) {
@@ -8760,7 +8770,7 @@ window.openMemberPhotoPopup = function () {
       } else if (canData(k)) { await put('data', k, v, last, have); }
     } catch (e) {
       console.warn('sync gagal', k, e);
-      if (!warned) { warned = true; toast('Perubahan belum bisa disimpan ke server (hanya di HP ini).'); }
+      if (!warned) { warned = true; toast(tr('Perubahan belum bisa disimpan ke server (hanya di HP ini).', 'تعذّر حفظ التغييرات على الخادم (على هذا الجهاز فقط).', 'Changes could not be saved to the server (this device only).')); }
     }
   }
   function applyData(k, raw) {
@@ -8836,7 +8846,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r9</div>
-<script>console.info('Qowwamoon build 01-12-r9');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r10</div>
+<script>console.info('Qowwamoon build 01-12-r10');</script>
 </body>
 </html>
