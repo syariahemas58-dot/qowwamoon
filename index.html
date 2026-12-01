@@ -8286,29 +8286,56 @@
     b.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  // ---------- Pengumuman ----------
-  const getAnn = () => { try { return JSON.parse(localStorage.getItem('qow_announcement_v1')) || {}; } catch (e) { return {}; } };
+  // ---------- Pengumuman (khusus Ketua Kelas: Roqm absen 1 + password Ketua) ----------
+  const ANN_KEY = 'qow_announcement_v1';
+  const PENGUMUMAN_IDS = ['1', '23']; // Ibrahim Asadullah (Ketua Kelas) & Abdul Aziz Al-Hudzaifah
+  const isKetua = () => { try { return accessMode === 'thullab' && PENGUMUMAN_IDS.includes(String(loggedInStudentId)); } catch (e) { return false; } };
+  const myName = () => { try { const me = students.find(x => String(x.id) === String(loggedInStudentId)); return me ? me.name : ''; } catch (e) { return ''; } };
+  const getAnn = () => { try { return JSON.parse(localStorage.getItem(ANN_KEY)) || {}; } catch (e) { return {}; } };
+  const tglAnn = ts => new Date(ts || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   window.renderAnnouncement = function () {
     const sec = $('sec-beranda'); if (!sec) return;
     let box = $('annBanner'); const a = getAnn();
-    if (!a.text || localStorage.getItem('qow_ann_dismissed') === a.id) { if (box) box.remove(); return; }
+    if (!a.text) { if (box) box.remove(); return; }
     if (!box) { box = document.createElement('div'); box.id = 'annBanner'; sec.insertBefore(box, sec.firstChild); }
     box.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + GREEN + ';color:' + CREAM + ';border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)';
-    box.innerHTML = '<i class="fa-solid fa-bullhorn" style="margin-top:3px"></i><div style="flex:1;font-weight:700;font-size:14px;white-space:pre-line;line-height:1.5"></div><button type="button" aria-label="Tutup" style="background:none;border:0;color:' + CREAM + ';font-size:22px;line-height:1;cursor:pointer">×</button>';
-    box.children[1].textContent = a.text;
-    box.children[2].onclick = () => { localStorage.setItem('qow_ann_dismissed', a.id); box.remove(); };
+    box.innerHTML = '<i class="fa-solid fa-bullhorn" style="margin-top:3px"></i><div style="flex:1"><div data-h style="font-size:10px;font-weight:800;opacity:.85;margin-bottom:3px"></div><div data-t style="font-weight:700;font-size:14px;white-space:pre-line;line-height:1.5"></div></div>';
+    box.querySelector('[data-h]').textContent = 'Pengumuman dari ' + (a.by || 'Ketua Kelas') + ' • ' + tglAnn(a.ts);
+    box.querySelector('[data-t]').textContent = a.text;
+    // popup sekali sehari untuk pengumuman "Penting"
+    const stamp = a.id + '|' + localTodayIso();
+    if (!a.important || localStorage.getItem('qow_ann_day') === stamp || $('annPopup')) return;
+    if (typeof accessMode === 'undefined' || !accessMode) return;
+    const d = document.createElement('div'); d.id = 'annPopup'; d.style.cssText = OV;
+    d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bullhorn"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px" data-ttl>Pengumuman</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55;white-space:pre-line;text-align:left"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">Oke, mengerti</button></div>';
+    d.querySelector('[data-b]').textContent = a.text; d.querySelector('[data-ttl]').textContent = 'Pengumuman dari ' + (a.by || 'Ketua Kelas');
+    const close = () => { localStorage.setItem('qow_ann_day', stamp); d.remove(); };
+    d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
+    document.body.appendChild(d);
   };
-  function saveAnn(text) {
-    localStorage.setItem('qow_announcement_v1', JSON.stringify({ id: 'a' + Date.now(), text, ts: Date.now() }));
-    window.renderAnnouncement(); toast(text ? 'Pengumuman dipasang.' : 'Pengumuman dihapus.');
+  function saveAnn(text, important) {
+    localStorage.setItem(ANN_KEY, JSON.stringify({ id: 'a' + Date.now(), text, important: !!important, by: myName(), ts: Date.now() }));
+    window.renderAnnouncement(); toast('Menyimpan…');
+    setTimeout(() => {
+      const ok = !(window.QOWSYNC && QOWSYNC.isSynced) || QOWSYNC.isSynced(ANN_KEY);
+      toast(ok ? (text ? 'Pengumuman tersimpan di server dan tampil untuk semua.' : 'Pengumuman dihapus untuk semua.') : 'Belum tersimpan ke server. Pastikan terhubung internet dan password Ketua benar, lalu coba lagi.', ok ? undefined : 'error');
+    }, 2500);
   }
-  function openAnn() {
+  async function openAnn() {
+    if (!(window.QOWSYNC && await QOWSYNC.gate('ketua'))) return;
+    const cur = getAnn();
     const d = document.createElement('div'); d.style.cssText = OV;
-    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%;font-family:sans-serif"><div style="font-weight:800;margin-bottom:8px;color:' + INK + '">Pengumuman untuk Beranda</div><textarea maxlength="600" rows="5" placeholder="Tulis pengumuman…" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;border-radius:10px;font-size:14px"></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button data-a="x" style="' + BTN + 'border:1px solid #bbb;background:#fff;color:' + INK + '">Batal</button><button data-a="del" style="' + BTN + 'border:1px solid #c0392b;background:#fff;color:#c0392b">Hapus</button><button data-a="ok" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff">Pasang</button></div></div>';
-    const ta = d.querySelector('textarea'); ta.value = getAnn().text || '';
-    d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (e.target === d || a === 'x') return d.remove(); if (a === 'ok') { saveAnn(ta.value.trim()); d.remove(); } if (a === 'del') { saveAnn(''); d.remove(); } };
+    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%;font-family:sans-serif"><div style="font-weight:800;margin-bottom:8px;color:' + INK + '">Pengumuman untuk Kelas</div><textarea maxlength="600" rows="5" placeholder="Tulis pengumuman…" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;border-radius:10px;font-size:14px"></textarea><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:' + INK + '"><input type="checkbox" data-imp> Penting (juga tampil sebagai popup sekali sehari)</label><p style="font-size:11px;color:#6b7a63;margin:8px 0 0">Tampil di Beranda untuk semua orang sampai kamu menghapusnya.</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button data-a="x" style="' + BTN + 'border:1px solid #bbb;background:#fff;color:' + INK + '">Batal</button><button data-a="del" style="' + BTN + 'border:1px solid #c0392b;background:#fff;color:#c0392b">Hapus</button><button data-a="ok" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff">Pasang</button></div></div>';
+    const ta = d.querySelector('textarea'), imp = d.querySelector('[data-imp]'); ta.value = cur.text || ''; imp.checked = !!cur.important;
+    d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (e.target === d || a === 'x') return d.remove(); if (a === 'ok') { if (!ta.value.trim()) return toast('Isi pengumuman terlebih dahulu.', 'error'); saveAnn(ta.value.trim(), imp.checked); d.remove(); } if (a === 'del') { if (confirm('Hapus pengumuman yang sedang tampil?')) { saveAnn('', false); d.remove(); } } };
     document.body.appendChild(d); ta.focus();
   }
+  const kBtn = document.createElement('button'); kBtn.type = 'button'; kBtn.innerHTML = '<i class="fa-solid fa-bullhorn"></i> Pengumuman';
+  kBtn.style.cssText = 'position:fixed;right:14px;bottom:62px;z-index:9990;display:none;background:' + GREEN + ';color:' + CREAM + ';border:0;border-radius:999px;padding:9px 14px;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer';
+  kBtn.onclick = openAnn; document.body.appendChild(kBtn);
+  setInterval(() => { kBtn.style.display = isKetua() ? 'block' : 'none'; }, 1000);
+  // popup pengumuman "Penting" juga muncul setelah orang selesai masuk (login) tanpa perlu memuat ulang
+  setInterval(() => { try { const a = getAnn(); if (a.text && a.important && accessMode && localStorage.getItem('qow_ann_day') !== a.id + '|' + localTodayIso() && !$('annPopup')) window.renderAnnouncement(); } catch (e) {} }, 4000);
 
   // ---------- Cadangan data ----------
   function downloadBackup() {
@@ -8328,7 +8355,7 @@
   const tools = document.createElement('div');
   tools.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9990;display:none;flex-direction:column;gap:8px;align-items:flex-end';
   const mk = (icon, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<i class="' + icon + '"></i> ' + text; b.style.cssText = 'background:' + GREEN + ';color:' + CREAM + ';border:0;border-radius:999px;padding:9px 14px;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer'; b.onclick = fn; return b; };
-  tools.append(mk('fa-solid fa-bullhorn', 'Pengumuman', openAnn), mk('fa-solid fa-download', 'Cadangkan data', downloadBackup));
+  tools.append(mk('fa-solid fa-download', 'Cadangkan data', downloadBackup));
   document.body.appendChild(tools);
   setInterval(() => {
     let ok = false;
@@ -8678,7 +8705,7 @@ window.openMemberPhotoPopup = function () {
 (function () {
   const cfg = { apiKey: 'AIzaSyDDMrMhED41-9A3UhozBbqe6Ec6X4VrRjQ', authDomain: 'qowwamoon.firebaseapp.com', projectId: 'qowwamoon', appId: '1:23930847825:web:10dab6b4e225e9fc07ae70' };
   const ON = !!cfg.projectId;
-  const EM = { pengurus: 'pengurus@qowwamoon.app', masul: 'masul@qowwamoon.app', bendahara: 'bendahara@qowwamoon.app' };
+  const EM = { pengurus: 'pengurus@qowwamoon.app', masul: 'masul@qowwamoon.app', bendahara: 'bendahara@qowwamoon.app', ketua: 'ketua@qowwamoon.app' };
   const STU = 'qow_students_2027_v1';
   const KASF = /^((y28_)?m\d+|jan|feb|mar|apr)$/;
   const KASK = k => /^qow_(expenses|prev_year_income)/.test(k);
@@ -8701,7 +8728,7 @@ window.openMemberPhotoPopup = function () {
   const orig = Storage.prototype.setItem;
   const toast = m => { try { showToast(m, 'error'); } catch (e) {} };
   const em = () => (auth && auth.currentUser && auth.currentUser.email) || '';
-  const canData = k => k === 'qow_maddah_att_v6' ? em() === EM.masul : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
+  const canData = k => k === 'qow_announcement_v1' ? em() === EM.ketua : k === 'qow_maddah_att_v6' ? em() === EM.masul : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
   const canon = o => { const r = {}; Object.keys(o).sort().forEach(k => r[k] = o[k]); return JSON.stringify(r); };
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
@@ -8764,7 +8791,7 @@ window.openMemberPhotoPopup = function () {
   }
   async function verify(role, pwd) {
     if (!ON) { toast('Sinkronisasi belum dikonfigurasi (config Firebase masih kosong).'); return false; }
-    try { await am.signInWithEmailAndPassword(auth, EM[role], pwd); await seed(); return true; } catch (e) { return false; }
+    try { await am.signInWithEmailAndPassword(auth, EM[role], pwd); if (role !== 'ketua') await seed(); return true; } catch (e) { return false; }
   }
   function ask(title) {
     return new Promise(res => {
@@ -8782,7 +8809,7 @@ window.openMemberPhotoPopup = function () {
   async function gate(role) {
     if (!ON) { toast('Sinkronisasi belum dikonfigurasi (config Firebase masih kosong).'); return false; }
     if (em() === EM[role]) return true;
-    const pwd = await ask('Password Bendahara');
+    const pwd = await ask(role === 'ketua' ? 'Password Pengumuman' : 'Password Bendahara');
     if (pwd === null) return false;
     const ok = await verify(role, pwd);
     if (!ok) toast('Password salah.');
@@ -8809,7 +8836,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 30-11-r6</div>
-<script>console.info('Qowwamoon build 30-11-r6');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r9</div>
+<script>console.info('Qowwamoon build 01-12-r9');</script>
 </body>
 </html>
