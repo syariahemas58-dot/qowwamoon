@@ -128,16 +128,32 @@
             }
         }
     </style>
-    <!-- OneSignal Web Push SDK v16 -->
-    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+    <!-- OneSignal Web Push SDK v16 (Optimized for Android & iOS PWA) -->
     <script>
+      // Bersihkan sw.js lama agar tidak bentrok dengan OneSignalSDKWorker.js di iPhone/Safari
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(reg) {
+            var url = (reg.active && reg.active.scriptURL) || (reg.installing && reg.installing.scriptURL) || (reg.waiting && reg.waiting.scriptURL) || '';
+            if (url.indexOf('/sw.js') !== -1) { reg.unregister().catch(function(){}); }
+          });
+        }).catch(function(){});
+      }
+      window.__qwmOneSignal = null;
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
+        window.__qwmOneSignal = OneSignal;
         await OneSignal.init({
           appId: "4b1c7087-f447-4a93-8c2f-240d5c231e80",
         });
+        try {
+          if (typeof window.runQwmAutoNotificationCheck === 'function') {
+            window.runQwmAutoNotificationCheck();
+          }
+        } catch (e) {}
       });
     </script>
+    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body class="min-h-screen flex flex-col pb-12 selection:bg-olive-500 selection:text-cream-100">
 
@@ -8922,7 +8938,9 @@ window.openMemberPhotoPopup = function () {
     }
     if (!dot) return;
     if (!('Notification' in window)) {
-      dot.className = 'hidden';
+      dot.className = isIOSDevice()
+        ? 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-olive-800'
+        : 'hidden';
       return;
     }
     if (Notification.permission === 'granted') {
@@ -9205,16 +9223,56 @@ window.openMemberPhotoPopup = function () {
     }
   };
 
-  // Request permission & send immediate confirmation notification
+  const isIOSDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const isStandaloneApp = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+
+  function getOneSignalSubInfo() {
+    const os = window.__qwmOneSignal || window.OneSignal;
+    try {
+      if (os && os.User && os.User.PushSubscription) {
+        return {
+          ready: true,
+          optedIn: !!os.User.PushSubscription.optedIn,
+          id: os.User.PushSubscription.id || ''
+        };
+      }
+    } catch (e) {}
+    return { ready: false, optedIn: false, id: '' };
+  }
+
+  // Request permission via OneSignal v16 (CRITICAL for iOS Safari PWA subscription)
   window.requestQwmNotificationPermission = async function () {
-    if (!('Notification' in window)) {
-      showToast(tr('Browser/perangkat ini belum mendukung notifikasi.', 'هذا المتصفح لا يدعم الإشعارات.', 'This browser does not support notifications.'), 'error');
+    if (isIOSDevice() && !isStandaloneApp()) {
+      openNotifSettingsModal();
       return;
     }
-    if (window.OneSignal && window.OneSignal.Notifications && typeof window.OneSignal.Notifications.requestPermission === 'function') {
-      try { await window.OneSignal.Notifications.requestPermission(); } catch (e) {}
+    if (!('Notification' in window)) {
+      showToast(tr('Browser/perangkat ini belum mendukung notifikasi. Di iPhone, buka dari ikon Layar Utama (Add to Home Screen).', 'هذا المتصفح لا يدعم الإشعارات. على آيفون افتح التطبيق من الشاشة الرئيسية.', 'Notifications require installing to Home Screen on iPhone.'), 'error');
+      return;
     }
-    const perm = (Notification.permission === 'default') ? await Notification.requestPermission() : Notification.permission;
+
+    const os = window.__qwmOneSignal || window.OneSignal;
+    try {
+      if (os && os.Notifications && typeof os.Notifications.requestPermission === 'function') {
+        await os.Notifications.requestPermission();
+        if (os.User && os.User.PushSubscription && typeof os.User.PushSubscription.optIn === 'function') {
+          await os.User.PushSubscription.optIn();
+        }
+      } else {
+        // Fallback if OneSignal SDK hasn't loaded yet
+        await Notification.requestPermission();
+        window.OneSignalDeferred = window.OneSignalDeferred || [];
+        window.OneSignalDeferred.push(async function(OneSignal) {
+          try { await OneSignal.User.PushSubscription.optIn(); } catch (e) {}
+        });
+      }
+    } catch (e) {
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (e2) {}
+      }
+    }
+
+    const perm = Notification.permission;
     updateBellIndicator();
     const pill = document.getElementById('qwmNotifPromptPill');
     if (pill) pill.remove();
@@ -9233,14 +9291,26 @@ window.openMemberPhotoPopup = function () {
       showToast(tr('Notifikasi HP berhasil diaktifkan!', 'تم تفعيل الإشعارات بنجاح!', 'Phone notifications enabled!'));
       window.runQwmAutoNotificationCheck();
     } else if (perm === 'denied') {
-      showToast(tr('Izin notifikasi ditolak browser. Aktifkan lewat Pengaturan Situs di browser HP.', 'تم رفض إذن الإشعارات. فعّله من إعدادات المتصفح.', 'Notification permission denied in browser settings.'), 'error');
+      showToast(tr('Izin notifikasi ditolak. Di iPhone, aktifkan lewat Pengaturan > Notifikasi > Qowwamoon.', 'تم رفض إذن الإشعارات. فعّله من إعدادات الجهاز.', 'Notification permission denied. Enable it in device Settings.'), 'error');
     }
   };
 
   window.handleTopNotifClick = async function () {
+    if (isIOSDevice() && !isStandaloneApp()) {
+      openNotifSettingsModal();
+      return;
+    }
     if ('Notification' in window && Notification.permission === 'default') {
       await window.requestQwmNotificationPermission();
       return;
+    }
+    // If browser permission is granted on iOS/Android, also ensure OneSignal subscription is opted in
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const sub = getOneSignalSubInfo();
+      if (sub.ready && !sub.optedIn) {
+        const os = window.__qwmOneSignal || window.OneSignal;
+        try { await os.User.PushSubscription.optIn(); } catch (e) {}
+      }
     }
     openNotifSettingsModal();
   };
@@ -9278,10 +9348,33 @@ window.openMemberPhotoPopup = function () {
           </button>
         </div>
 
-        <div class="flex items-center justify-between bg-cream-100 p-3 rounded-2xl border border-olive-200">
-          <span class="text-xs font-bold text-olive-800">${tr('Status Izin HP:', 'حالة الإذن:', 'Permission Status:')}</span>
-          ${statusHtml}
+        <div class="space-y-2 bg-cream-100 p-3 rounded-2xl border border-olive-200">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-olive-800">${tr('Status Izin HP:', 'حالة الإذن:', 'Permission Status:')}</span>
+            ${statusHtml}
+          </div>
+          ${perm === 'granted' ? (() => {
+            const sub = getOneSignalSubInfo();
+            return `<div class="flex items-center justify-between pt-1.5 border-t border-olive-200/70">
+              <span class="text-[11px] font-bold text-olive-700">${tr('Koneksi Push (Saat App Tutup):', 'اتصال الإشعارات في الخلفية:', 'Background Push Link:')}</span>
+              ${sub.optedIn
+                ? `<span class="text-[11px] font-extrabold text-emerald-700"><i class="fa-solid fa-wifi mr-1"></i>${tr('Terhubung', 'متصل', 'Connected')}</span>`
+                : `<button type="button" id="btnResyncOneSignal" class="text-[11px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-lg cursor-pointer">${tr('Sambungkan Ulang', 'إعادة الربط', 'Reconnect')}</button>`
+              }
+            </div>`;
+          })() : ''}
         </div>
+
+        ${(isIOSDevice() && !isStandaloneApp()) ? `
+          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] text-amber-950 font-medium leading-relaxed space-y-1">
+            <div class="font-extrabold text-xs"><i class="fa-brands fa-apple mr-1"></i> ${tr('Khusus Pengguna iPhone / iPad:', 'لمستخدمي آيفون / آيباد:', 'For iPhone / iPad Users:')}</div>
+            <p>${tr(
+              'Apple mewajibkan web dipasang ke Layar Utama dulu agar notifikasi bisa aktif: buka di Safari → ketuk tombol Bagikan (ikon panah ke atas) → pilih "Tambah ke Layar Utama" (pastikan "Buka sebagai App Web" aktif) → buka Qowwamoon dari ikon Layar Utama lalu ketuk ikon lonceng ini lagi.',
+              'يتطلب آيفون تثبيت الموقع على الشاشة الرئيسية أولاً: افتح في سفاري ← اضغط زر المشاركة ← «إضافة إلى الشاشة الرئيسية» ← افتح التطبيق من الشاشة الرئيسية ثم فعّل الإشعارات.',
+              'iOS requires installing to Home Screen first: open in Safari → tap Share → "Add to Home Screen" (keep "Open as Web App" on) → open from Home Screen and tap this bell again.'
+            )}</p>
+          </div>
+        ` : ''}
 
         ${perm === 'default' ? `
           <button type="button" id="btnEnableNotifInsideModal" class="w-full bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2 cursor-pointer">
@@ -9339,6 +9432,23 @@ window.openMemberPhotoPopup = function () {
       enableBtn.onclick = async () => {
         overlay.remove();
         await window.requestQwmNotificationPermission();
+      };
+    }
+
+    const resyncBtn = overlay.querySelector('#btnResyncOneSignal');
+    if (resyncBtn) {
+      resyncBtn.onclick = async () => {
+        resyncBtn.textContent = '...';
+        const os = window.__qwmOneSignal || window.OneSignal;
+        try {
+          if (os && os.User && os.User.PushSubscription) {
+            await os.User.PushSubscription.optIn();
+          }
+          showToast(tr('Mencoba menyambungkan ulang notifikasi push...', 'جارٍ إعادة ربط الإشعارات...', 'Reconnecting push notifications...'));
+          setTimeout(() => openNotifSettingsModal(), 1200);
+        } catch (e) {
+          showToast(tr('Gagal menyambungkan. Coba tutup lalu buka ulang aplikasi.', 'تعذّر الربط. أعد فتح التطبيق.', 'Failed to connect. Try reopening the app.'), 'error');
+        }
       };
     }
 
