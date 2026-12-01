@@ -6366,7 +6366,7 @@
                         const mKey = jamMatch ? jamMatch[2] : '';
                         const mLabel = maddahCatalog[mKey]?.name[currentLang] || maddahCatalog[mKey]?.name.id || mKey;
                         const sessTag = currentLang === 'ar'
-                            ? `الساعة ${toArabicDigits(jamNum)} (${mLabel})`
+                            ? `الحصّة ${toArabicDigits(jamNum)} (${mLabel})`
                             : currentLang === 'en'
                                 ? `Session ${jamNum} (${mLabel})`
                                 : `Jam ${jamNum} (${mLabel})`;
@@ -6384,10 +6384,10 @@
 
                 if (currentLang === 'ar') {
                     if (ghoibAllDayList.length === 0) {
-                        textToCopy = `📋 *ملخص الغياب اليومي لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n\nالحمد لله، لا يوجد غياب اليوم (حضر جميع الـ ٥٢ طالباً).`;
+                        textToCopy = `📋 *ملخص الغياب اليومي*\n📅 ${dateTitle} (${hijriTitle})\n\nالحمد لله، لا يوجد غياب اليوم (حضر جميع الـ ٥٢ طالباً).`;
                     } else {
                         const lines = ghoibAllDayList.map((item, idx) => `${toArabicDigits(idx + 1)}. ${formatStudentNameForCopy(item.student)} [${item.sessions.join('، ')}]`);
-                        textToCopy = `📋 *ملخص الغياب اليومي لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n👥 إجمالي الغائبين: ${toArabicDigits(ghoibAllDayList.length)} طلاب\n\n${lines.join('\n')}`;
+                        textToCopy = `📋 *ملخص الغياب اليومي*\n📅 ${dateTitle} (${hijriTitle})\n👥 إجمالي الغائبين: ${toArabicDigits(ghoibAllDayList.length)} طلاب\n\n${lines.join('\n')}`;
                     }
                 } else if (currentLang === 'en') {
                     if (ghoibAllDayList.length === 0) {
@@ -6409,10 +6409,10 @@
 
                 if (currentLang === 'ar') {
                     if (ghoibThisSession.length === 0) {
-                        textToCopy = `📋 *كشف الغياب لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n📚 الساعة ${activeSaahLabel}: ${activeMadName}\n\nالحمد لله، لا يوجد غياب (حضر جميع الـ ٥٢ طالباً).`;
+                        textToCopy = `📋 *كشف الغياب*\n📅 ${dateTitle} (${hijriTitle})\n📚 الحصّة ${activeSaahLabel}: ${activeMadName}\n\nالحمد لله، لا يوجد غياب (حضر جميع الـ ٥٢ طالباً).`;
                     } else {
                         const lines = ghoibThisSession.map((st, idx) => `${toArabicDigits(idx + 1)}. ${formatStudentNameForCopy(st)}`);
-                        textToCopy = `📋 *أسماء الغائبين لدفعة الشريعة ٥٨ (قوامون)*\n📅 ${dateTitle} (${hijriTitle})\n📚 الساعة ${activeSaahLabel}: ${activeMadName}\n👥 عدد الغائبين: ${toArabicDigits(ghoibThisSession.length)} طلاب\n\n${lines.join('\n')}`;
+                        textToCopy = `📋 *أسماء الغائبين*\n📅 ${dateTitle} (${hijriTitle})\n📚 الحصّة ${activeSaahLabel}: ${activeMadName}\n👥 عدد الغائبين: ${toArabicDigits(ghoibThisSession.length)} طلاب\n\n${lines.join('\n')}`;
                     }
                 } else if (currentLang === 'en') {
                     if (ghoibThisSession.length === 0) {
@@ -7602,7 +7602,7 @@
         const overridden = new Set(saved.filter(x => x.overrideOf).map(x => x.overrideOf));
         taqwimDirosiEvents.length = 0;
         window.__baseTaqwim.forEach(e => { if (!overridden.has(e.id)) taqwimDirosiEvents.push({ ...e }); });
-        saved.forEach(item => {
+        saved.filter(x => !x.deleted).forEach(item => {
             const rawName = item.rawTitle || item.titleId || '';
             taqwimDirosiEvents.push({
                 ...item,
@@ -8085,7 +8085,15 @@
         } catch (e) {
             saved = [];
         }
-        saved = saved.filter(item => item.id !== id);
+        if (!confirm(tr('Hapus acara ini dari kalender?', 'هل تريد حذف هذا الحدث من التقويم؟', 'Delete this event from the calendar?'))) return;
+        const tgt = saved.find(item => item.id === id);
+        if (String(id).startsWith('base_tq_')) {
+            saved.push({ id: 'cust_tq_' + Date.now(), overrideOf: id, deleted: true, isCustom: true });
+        } else if (tgt && tgt.overrideOf) {
+            tgt.deleted = true;
+        } else {
+            saved = saved.filter(item => item.id !== id);
+        }
         localStorage.setItem(STORAGE_KEY_CUSTOM_TAQWIM, JSON.stringify(saved));
         loadAndMergeCustomTaqwim();
         onMasulDateChange();
@@ -8218,7 +8226,7 @@
                             <div class="flex items-center gap-1">
                                 <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isSelected ? 'bg-olive-800 text-cream-200' : 'bg-cream-100 text-olive-700'}">${yrLabel}</span>
                                 <button type="button" title="Edit" onclick="editMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-amber-100 hover:bg-amber-600 text-amber-800 hover:text-white flex items-center justify-center text-[10px] transition"><i class="fa-solid fa-pen"></i></button>
-                                ${ev.isCustom ? `<button type="button" title="${d.delTitle}" onclick="deleteMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center justify-center text-[10px] transition">
+                                ${ev.id ? `<button type="button" title="${d.delTitle}" onclick="deleteMasulCustomKaldik('${ev.id}', event)" class="w-5 h-5 rounded bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center justify-center text-[10px] transition">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 ` : ''}
@@ -8300,7 +8308,7 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
   window.renderAnnouncement = function () {
     const sec = $('sec-beranda'); if (!sec) return;
     let box = $('annBanner'); const a = getAnn();
-    if (!a.text) { if (box) box.remove(); return; }
+    if (typeof accessMode === 'undefined' || accessMode !== 'thullab' || !a.text) { if (box) box.remove(); const ap = $('annPopup'); if (ap) ap.remove(); return; }
     if (!box) { box = document.createElement('div'); box.id = 'annBanner'; sec.insertBefore(box, sec.firstChild); }
     box.style.cssText = 'display:flex;gap:12px;align-items:flex-start;background:' + GREEN + ';color:' + CREAM + ';border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)'; box.dir = window.LANG() === 'ar' ? 'rtl' : 'ltr';
     box.innerHTML = '<i class="fa-solid fa-bullhorn" style="margin-top:3px"></i><div style="flex:1"><div data-h style="font-size:10px;font-weight:800;opacity:.85;margin-bottom:3px"></div><div data-t style="font-weight:700;font-size:14px;white-space:pre-line;line-height:1.5"></div></div>';
@@ -8309,7 +8317,6 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
     // popup sekali sehari untuk pengumuman "Penting"
     const stamp = a.id + '|' + localTodayIso();
     if (!a.important || localStorage.getItem('qow_ann_day') === stamp || $('annPopup')) return;
-    if (typeof accessMode === 'undefined' || !accessMode) return;
     const d = document.createElement('div'); d.id = 'annPopup'; d.style.cssText = OV; d.dir = window.LANG() === 'ar' ? 'rtl' : 'ltr';
     d.innerHTML = '<div style="background:#fff;border-radius:18px;padding:20px;max-width:380px;width:100%;font-family:sans-serif;text-align:center"><div style="width:48px;height:48px;border-radius:50%;background:' + GREEN + ';color:' + CREAM + ';display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px"><i class="fa-solid fa-bullhorn"></i></div><div style="font-weight:800;color:' + INK + ';margin-bottom:6px" data-ttl>Pengumuman</div><div data-b style="font-size:14px;color:#3d4a38;line-height:1.55;white-space:pre-line;text-align:start"></div><button type="button" style="' + BTN + 'border:0;background:' + GREEN + ';color:#fff;margin-top:14px;width:100%">' + tr('Oke, mengerti', 'حسنًا، فهمت', 'Got it') + '</button></div>';
     d.querySelector('[data-b]').textContent = a.text; d.querySelector('[data-ttl]').textContent = tr('Pengumuman dari Rois Fasl', 'إعلان من رئيس الفصل (Rois Fasl)', 'Announcement from the Class Head (Rois Fasl)');
@@ -8339,7 +8346,7 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
   kBtn.onclick = openAnn; document.body.appendChild(kBtn);
   setInterval(() => { kBtn.style.display = isKetua() ? 'block' : 'none'; }, 1000);
   // popup pengumuman "Penting" juga muncul setelah orang selesai masuk (login) tanpa perlu memuat ulang
-  setInterval(() => { try { const a = getAnn(); if (a.text && a.important && accessMode && localStorage.getItem('qow_ann_day') !== a.id + '|' + localTodayIso() && !$('annPopup')) window.renderAnnouncement(); } catch (e) {} }, 4000);
+  setInterval(() => { try { const a = getAnn(); if (a.text && a.important && accessMode === 'thullab' && localStorage.getItem('qow_ann_day') !== a.id + '|' + localTodayIso() && !$('annPopup')) window.renderAnnouncement(); } catch (e) {} }, 1500);
 
   // ---------- Cadangan data ----------
   function downloadBackup() {
@@ -8434,10 +8441,9 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
     c.children[1].textContent = text;
   }
   window.renderKasReminderPopup = function () {
-    const clear = () => { const c = $('kasRemCard'); if (c) c.remove(); };
+    const clear = () => { const c = $('kasRemCard'); if (c) c.remove(); const pp = $('kasRemPopup'); if (pp) pp.remove(); };
     const r = getRem(); if (!r) return clear();
     if (typeof accessMode === 'undefined' || accessMode !== 'thullab' || typeof loggedInStudentId === 'undefined' || loggedInStudentId == null) return clear();
-    if (window.QOWSYNC && QOWSYNC.ready && !QOWSYNC.ready() && Date.now() - pageStart < 8000) return; // tunggu data kas dimuat
     const me = students.find(s => String(s.id) === String(loggedInStudentId)); if (!me) return;
     const months = getKasMonthsForYear(r.year), i = months.findIndex(m => m.key === r.upTo); if (i < 0) return clear();
     const un = months.slice(0, i + 1).filter(m => !me[m.key]); if (!un.length) return clear();
@@ -8454,8 +8460,8 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
     d.querySelector('button').onclick = close; d.onclick = e => { if (e.target === d) close(); };
     document.body.appendChild(d);
   };
-  window.addEventListener('load', () => setTimeout(() => window.renderKasReminderPopup(), 1500));
-  setInterval(() => { try { window.renderKasReminderPopup(); } catch (e) {} }, 4000);
+  window.addEventListener('load', () => setTimeout(() => window.renderKasReminderPopup(), 300));
+  setInterval(() => { try { window.renderKasReminderPopup(); } catch (e) {} }, 1500);
 
   // ---------- Popup bisa ditutup dengan mengetuk bagian luar (semua popup) ----------
   const CLOSERS = { faedahReaderModal: 'closeFaedahReaderModal', memberProfileModal: 'closeMemberProfileModal', attachmentPreviewModal: 'closeAttachmentPreviewModal', philosophyModal: 'closePhilosophyModal', nahwuGroupsModal: 'closeNahwuGroupsModal', masulPasswordModal: 'closeMasulPasswordModal', adminScheduleEditorModal: 'closeAdminScheduleEditorModal' };
@@ -8846,7 +8852,7 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r10</div>
-<script>console.info('Qowwamoon build 01-12-r10');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r11</div>
+<script>console.info('Qowwamoon build 01-12-r11');</script>
 </body>
 </html>
