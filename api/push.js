@@ -48,16 +48,43 @@ async function sendOneSignal(apiKey, payload) {
   return { ok: resp.ok, status: resp.status, data };
 }
 
+function extractOneSignalError(data) {
+  if (!data) return 'Respons kosong dari OneSignal.';
+  if (Array.isArray(data.errors) && data.errors.length > 0) {
+    return data.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('; ');
+  }
+  if (data.errors && typeof data.errors === 'object') {
+    return JSON.stringify(data.errors);
+  }
+  if (!data.id) {
+    return 'OneSignal tidak membuat pesan (perangkat belum berstatus Subscribed).';
+  }
+  return '';
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+
+  const apiKey = process.env.ONESIGNAL_REST_API_KEY;
+
+  // Cek kesehatan server: buka https://qowwamoon.vercel.app/api/push di browser
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      ok: true,
+      server: 'qowwamoon-push-v2',
+      apiKeyConfigured: Boolean(apiKey && String(apiKey).trim().length > 10),
+      keyPrefix: apiKey ? String(apiKey).trim().slice(0, 6) + '...' : null,
+      appId: ONESIGNAL_APP_ID
+    });
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const apiKey = process.env.ONESIGNAL_REST_API_KEY;
   if (!apiKey) {
     return res.status(503).json({
       ok: false,
@@ -68,25 +95,31 @@ module.exports = async function handler(req, res) {
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
 
-  // Mode 1: Tes kirim ke perangkat sendiri (aman, hanya ke 1 subscriptionId & teks fixed)
+  // Mode 1: Tes kirim ke perangkat sendiri
   if (body.selfTest && body.subscriptionId) {
     const delaySec = Math.min(Math.max(Number(body.delaySec) || 10, 5), 30);
     const sendAfterIso = new Date(Date.now() + delaySec * 1000).toISOString();
     const testPayload = {
       app_id: ONESIGNAL_APP_ID,
-      target_channel: 'push',
       include_subscription_ids: [String(body.subscriptionId)],
       headings: { en: '🔔 Tes Push Server QOWWAMOON' },
-      contents: { en: 'Alhamdulillah! Notifikasi berhasil masuk ke HP walau aplikasi ditutup.' },
+      contents: { en: 'Alhamdulillah! Notifikasi berhasil masuk walau aplikasi ditutup.' },
       url: SITE_URL + '/?sec=beranda',
       chrome_web_icon: SITE_URL + '/apple-touch-icon.png',
+      priority: 10,
+      ttl: 3600,
       send_after: sendAfterIso
     };
     const r = await sendOneSignal(apiKey, testPayload);
-    if (!r.ok) {
-      return res.status(502).json({ ok: false, error: 'OneSignal menolak permintaan tes.', detail: r.data });
+    const osErr = !r.ok ? (extractOneSignalError(r.data) || ('HTTP ' + r.status)) : extractOneSignalError(r.data);
+    if (osErr) {
+      return res.status(502).json({
+        ok: false,
+        error: 'OneSignal gagal kirim tes: ' + osErr,
+        detail: r.data
+      });
     }
-    return res.status(200).json({ ok: true, id: r.data.id || null, delaySec });
+    return res.status(200).json({ ok: true, id: r.data.id, delaySec });
   }
 
   // Mode 2: Kirim notifikasi resmi (Wajib verifikasi akun Ketua / Bendahara / Pengurus)
@@ -107,11 +140,12 @@ module.exports = async function handler(req, res) {
 
   const payload = {
     app_id: ONESIGNAL_APP_ID,
-    target_channel: 'push',
     headings: { en: title },
     contents: { en: message },
     url: SITE_URL + '/?sec=' + encodeURIComponent(section || 'beranda'),
-    chrome_web_icon: SITE_URL + '/apple-touch-icon.png'
+    chrome_web_icon: SITE_URL + '/apple-touch-icon.png',
+    priority: 10,
+    ttl: 86400
   };
 
   if (body.sendAfter) {
@@ -127,6 +161,7 @@ module.exports = async function handler(req, res) {
     : [];
 
   if (targetIds.length > 0) {
+    payload.target_channel = 'push';
     payload.include_aliases = { external_id: targetIds };
   } else {
     payload.included_segments = ['Total Subscriptions'];
@@ -134,22 +169,19 @@ module.exports = async function handler(req, res) {
 
   let result = await sendOneSignal(apiKey, payload);
 
-  // Fallback otomatis jika segment default di akun OneSignal bernama 'Subscribed Users'
-  if (!result.ok && payload.included_segments && payload.included_segments[0] === 'Total Subscriptions') {
-    const errStr = JSON.stringify(result.data || '');
-    if (/segment/i.test(errStr)) {
-      payload.included_segments = ['Subscribed Users'];
-      result = await sendOneSignal(apiKey, payload);
-    }
+  if ((!result.ok || !result.data.id) && payload.included_segments && payload.included_segments[0] === 'Total Subscriptions') {
+    payload.included_segments = ['Subscribed Users'];
+    result = await sendOneSignal(apiKey, payload);
   }
 
-  if (!result.ok) {
-    return res.status(502).json({ ok: false, error: 'Gagal mengirim via OneSignal.', detail: result.data });
+  const osErr = !result.ok ? (extractOneSignalError(result.data) || ('HTTP ' + result.status)) : extractOneSignalError(result.data);
+  if (osErr) {
+    return res.status(502).json({ ok: false, error: 'Gagal mengirim via OneSignal: ' + osErr, detail: result.data });
   }
 
   return res.status(200).json({
     ok: true,
-    id: result.data.id || null,
+    id: result.data.id,
     recipients: result.data.recipients || 0
   });
 };
