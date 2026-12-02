@@ -145,6 +145,9 @@
               try { if (typeof window.runQwmAutoNotificationCheck === 'function') window.runQwmAutoNotificationCheck(); } catch (e) {}
             });
           }
+          if (typeof window.syncOneSignalStudentIdentity === 'function') {
+            window.syncOneSignalStudentIdentity();
+          }
           if (typeof window.runQwmAutoNotificationCheck === 'function') {
             window.runQwmAutoNotificationCheck();
           }
@@ -4361,6 +4364,7 @@
             document.getElementById('entryGateOverlay').classList.add('hidden');
             applyAccessModeUI();
             switchSection('beranda');
+            if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
             showToast(`Ahlan wa Sahlan, ${found.name}!`);
         }
 
@@ -4383,6 +4387,7 @@
             if (window.location.hash === '#masul') {
                 history.replaceState(null, null, ' ');
             }
+            if (typeof window.syncOneSignalStudentIdentity === "function") window.syncOneSignalStudentIdentity();
             showToast("Anda telah Logout.");
         }
 
@@ -4970,6 +4975,15 @@
             renderAdminTasksEditor();
             renderTasksAndExams();
             renderBerandaReminders();
+            if (!wasEdit && typeof window.sendQwmServerPush === 'function') {
+                const mLabel = (maddahCatalog[maddahKey]?.name?.id || maddahKey || '');
+                window.sendQwmServerPush({
+                    title: '📌 Tugas Baru' + (mLabel ? ' • ' + mLabel : ''),
+                    body: title + ' (Deadline: ' + dl + ')',
+                    section: 'jadwal-tugas',
+                    idempotencyKey: 'push_task_' + taskObj.id
+                });
+            }
             showToast(wasEdit ? "Tugas berhasil diperbarui!" : "Tugas baru berhasil ditambahkan!");
         }
 
@@ -5090,6 +5104,14 @@
             renderAdminExamsEditor();
             renderTasksAndExams();
             renderBerandaReminders();
+            if (!wasEditEx && typeof window.sendQwmServerPush === 'function') {
+                window.sendQwmServerPush({
+                    title: '📝 Jadwal Ujian Baru (' + type.toUpperCase() + ')',
+                    body: title + ' • ' + dateStr + ' (' + timeText + ')',
+                    section: 'jadwal-ujian',
+                    idempotencyKey: 'push_exam_' + dVal + '_' + title
+                });
+            }
             showToast(wasEditEx ? "Jadwal ujian berhasil diperbarui!" : "Jadwal ujian baru berhasil ditambahkan!");
         }
 
@@ -8362,8 +8384,17 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
     document.body.appendChild(d);
   };
   function saveAnn(text, important) {
-    localStorage.setItem(ANN_KEY, JSON.stringify({ id: 'a' + Date.now(), text, important: !!important, by: myName(), ts: Date.now() }));
+    const annId = 'a' + Date.now();
+    localStorage.setItem(ANN_KEY, JSON.stringify({ id: annId, text, important: !!important, by: myName(), ts: Date.now() }));
     window.renderAnnouncement(); toast('Menyimpan…');
+    if (text && typeof window.sendQwmServerPush === 'function') {
+      window.sendQwmServerPush({
+        title: '📢 Pengumuman dari Rois Fasl',
+        body: text,
+        section: 'beranda',
+        idempotencyKey: 'push_ann_' + annId
+      });
+    }
     setTimeout(() => {
       const ok = !(window.QOWSYNC && QOWSYNC.isSynced) || QOWSYNC.isSynced(ANN_KEY);
       toast(ok ? (text ? 'Pengumuman tersimpan di server dan tampil untuk semua.' : 'Pengumuman dihapus untuk semua.') : 'Belum tersimpan ke server. Pastikan terhubung internet dan password Ketua benar, lalu coba lagi.', ok ? undefined : 'error');
@@ -8459,9 +8490,29 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
   };
   function sendKasReminder() {
     if (!kasSel.key) return;
-    if (!confirm('Kirim pengingat kas sampai bulan ' + kasSel.name + ' kepada Thullab yang belum membayar? Pengingat muncul saat mereka membuka web.')) return;
-    localStorage.setItem(REM_KEY, JSON.stringify({ id: 'r' + Date.now(), year: Number(activeKasYear), upTo: kasSel.key, ts: Date.now() }));
-    toast('Mengirim pengingat…'); confirmSaved('Pengingat tersimpan di server dan aktif untuk Thullab yang belum membayar.');
+    if (!confirm('Kirim pengingat kas sampai bulan ' + kasSel.name + ' kepada Thullab yang belum membayar? Notifikasi akan langsung dikirim ke HP mereka.')) return;
+    const remId = 'r' + Date.now();
+    const yr = Number(activeKasYear);
+    localStorage.setItem(REM_KEY, JSON.stringify({ id: remId, year: yr, upTo: kasSel.key, ts: Date.now() }));
+    toast('Mengirim pengingat…'); confirmSaved('Pengingat tersimpan di server dan dikirim ke HP Thullab yang belum membayar.');
+    if (typeof window.sendQwmServerPush === 'function') {
+      try {
+        const months = getKasMonthsForYear(yr);
+        const idx = months.findIndex(m => m.key === kasSel.key);
+        const targetStudentIds = idx >= 0
+          ? students.filter(s => months.slice(0, idx + 1).some(m => !s[m.key])).map(s => s.id)
+          : [];
+        if (targetStudentIds.length > 0) {
+          window.sendQwmServerPush({
+            title: '💰 Pengingat Kas Kelas (' + yr + ')',
+            body: 'Ada iuran kas kelas sampai bulan ' + kasSel.name + ' ' + yr + ' yang belum tercatat. Ketuk untuk cek rinciannya.',
+            section: 'kas',
+            targetStudentIds,
+            idempotencyKey: 'push_kas_' + remId
+          });
+        }
+      } catch (e) {}
+    }
   }
   function stopKasReminder() {
     const r = getRem(); if (!r || !confirm('Hentikan pengingat kas yang sedang aktif?')) return;
@@ -8868,7 +8919,7 @@ window.openMemberPhotoPopup = function () {
     if (!ok) toast('Password salah.');
     return ok;
   }
-  window.QOWSYNC = { verify, gate, keys: () => Object.keys(S).concat([STU]), isPengurus: () => em() === EM.pengurus, ready: () => ready >= 3, isSynced: k => last[k] === localStorage.getItem(k) };
+  window.QOWSYNC = { verify, gate, getToken: async () => (auth && auth.currentUser ? await auth.currentUser.getIdToken() : ''), keys: () => Object.keys(S).concat([STU]), isPengurus: () => em() === EM.pengurus, ready: () => ready >= 3, isSynced: k => last[k] === localStorage.getItem(k) };
   if (!ON) return;
 
   (async () => {
@@ -9430,9 +9481,14 @@ window.openMemberPhotoPopup = function () {
         </div>
 
         ${perm === 'granted' ? `
-          <button type="button" id="btnTestQwmNotif" class="w-full bg-cream-200 hover:bg-[#607456] text-olive-900 hover:text-cream-100 font-extrabold py-2.5 px-4 rounded-xl text-xs border border-olive-300 transition flex items-center justify-center gap-2 cursor-pointer">
-            <i class="fa-solid fa-paper-plane"></i> <span>${tr('Tes Munculkan Notifikasi Sekarang', 'تجربة إرسال إشعار الآن', 'Send Test Notification Now')}</span>
-          </button>
+          <div class="space-y-2">
+            <button type="button" id="btnTestServerPush" class="w-full bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold py-2.5 px-4 rounded-xl text-xs shadow transition flex items-center justify-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-satellite-dish"></i> <span>${tr('Tes Push Server (Tutup App — Muncul 10 Detik)', 'اختبار إشعار الخادم (أغلق التطبيق — خلال ١٠ ثوانٍ)', 'Test Background Push (Close App — 10s)')}</span>
+            </button>
+            <button type="button" id="btnTestQwmNotif" class="w-full bg-cream-200 hover:bg-olive-200 text-olive-900 font-extrabold py-2 px-4 rounded-xl text-[11px] border border-olive-300 transition flex items-center justify-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-bell"></i> <span>${tr('Tes Notifikasi Lokal (Saat App Terbuka)', 'اختبار الإشعار المحلي', 'Test Local Notification (In-App)')}</span>
+            </button>
+          </div>
         ` : ''}
       </div>
     `;
@@ -9463,6 +9519,38 @@ window.openMemberPhotoPopup = function () {
           setTimeout(() => openNotifSettingsModal(), 1200);
         } catch (e) {
           showToast(tr('Gagal menyambungkan. Coba tutup lalu buka ulang aplikasi.', 'تعذّر الربط. أعد فتح التطبيق.', 'Failed to connect. Try reopening the app.'), 'error');
+        }
+      };
+    }
+
+    const srvTestBtn = overlay.querySelector('#btnTestServerPush');
+    if (srvTestBtn) {
+      srvTestBtn.onclick = async () => {
+        const sub = getOneSignalSubInfo();
+        if (!sub.id || !sub.optedIn) {
+          showToast(tr('Koneksi push belum tersambung. Ketuk "Sambungkan Ulang" dulu di atas.', 'الاتصال غير مفعّل بعد. اضغط "إعادة الربط" أعلاه.', 'Push not connected yet. Tap "Reconnect" above first.'), 'error');
+          return;
+        }
+        srvTestBtn.disabled = true;
+        srvTestBtn.textContent = tr('Menjadwalkan push 10 detik...', 'جارٍ الجدولة...', 'Scheduling 10s push...');
+        try {
+          const resp = await fetch('/api/push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ selfTest: true, subscriptionId: sub.id, delaySec: 10 })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data.ok) {
+            overlay.remove();
+            showToast(tr('Push dijadwalkan 10 detik lagi! SEKARANG TUTUP / KELUAR dari app untuk mengetes.', 'تمت الجدولة! أغلق التطبيق الآن لاختبار الإشعار خلال ١٠ ثوانٍ.', 'Push scheduled in 10s! CLOSE the app now to test.'));
+          } else {
+            showToast(data.error || tr('Gagal mengirim tes push server.', 'تعذّر إرسال اختبار الخادم.', 'Failed to send server push test.'), 'error');
+            srvTestBtn.disabled = false;
+            srvTestBtn.textContent = tr('Tes Push Server (Tutup App — Muncul 10 Detik)', 'اختبار إشعار الخادم', 'Test Background Push (Close App — 10s)');
+          }
+        } catch (e) {
+          showToast(tr('Server /api/push belum terpasang di Vercel.', 'خادم الإشعارات غير مثبّت بعد.', '/api/push server not deployed on Vercel yet.'), 'error');
+          srvTestBtn.disabled = false;
         }
       };
     }
@@ -9548,6 +9636,51 @@ window.openMemberPhotoPopup = function () {
       }
     });
   }
+
+  // Sinkronkan identitas Thullab ke OneSignal agar pengingat kas bisa dikirim privat per HP
+  let lastLoggedOsId = null;
+  window.syncOneSignalStudentIdentity = async function () {
+    const os = window.__qwmOneSignal || window.OneSignal;
+    if (!os || typeof os.login !== 'function') return;
+    try {
+      if (typeof accessMode !== 'undefined' && accessMode === 'thullab' && typeof loggedInStudentId !== 'undefined' && loggedInStudentId) {
+        const extId = 'qow_stu_' + String(loggedInStudentId);
+        if (lastLoggedOsId !== extId) {
+          await os.login(extId);
+          lastLoggedOsId = extId;
+        }
+      } else if (lastLoggedOsId) {
+        if (typeof os.logout === 'function') await os.logout();
+        lastLoggedOsId = null;
+      }
+    } catch (e) {}
+  };
+
+  // Kirim Push Notification via server Vercel (/api/push) ke OneSignal agar masuk HP walau app ditutup total
+  window.sendQwmServerPush = async function (opts) {
+    try {
+      const token = (window.QOWSYNC && typeof window.QOWSYNC.getToken === 'function')
+        ? await window.QOWSYNC.getToken()
+        : '';
+      if (!token) return;
+      const resp = await fetch('/api/push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(opts || {})
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.ok) {
+        showToast(tr('Notifikasi push berhasil dikirim ke HP teman-teman!', 'تم إرسال الإشعار إلى هواتف الطلاب!', 'Push notification sent to phones!'));
+      } else if (data && data.code === 'NO_API_KEY') {
+        showToast('ONESIGNAL_REST_API_KEY belum dipasang di Vercel, sehingga push latar belakang belum terkirim.', 'error');
+      }
+    } catch (e) {
+      console.warn('sendQwmServerPush error:', e);
+    }
+  };
 
   // Hook into renderAnnouncement & renderKasReminderPopup so Firebase real-time updates trigger phone alerts immediately
   const origRenderAnn = window.renderAnnouncement;
