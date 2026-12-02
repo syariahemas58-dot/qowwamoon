@@ -110,7 +110,11 @@
         body.mode-guest #menu-kas,
         body.mode-guest #menu-banksoal,
         body.mode-guest #menu-shortcut,
-        body.mode-guest #menu-galeri {
+        body.mode-guest #menu-galeri,
+        body.mode-guest #annBanner,
+        body.mode-guest #annPopup,
+        body.mode-guest #kasRemCard,
+        body.mode-guest #kasRemPopup {
             display: none !important;
         }
         @media print {
@@ -4406,6 +4410,8 @@
             if (window.location.hash === '#masul') {
                 history.replaceState(null, null, ' ');
             }
+            if (typeof window.renderAnnouncement === 'function') window.renderAnnouncement();
+            if (typeof window.renderKasReminderPopup === 'function') window.renderKasReminderPopup();
             if (typeof window.syncOneSignalStudentIdentity === "function") window.syncOneSignalStudentIdentity();
             showToast("Anda telah Logout.");
         }
@@ -4517,6 +4523,8 @@
             renderTasksAndExams();
             renderDailyFaedah();
             renderBerandaReminders();
+            if (typeof window.renderAnnouncement === 'function') window.renderAnnouncement();
+            if (typeof window.renderKasReminderPopup === 'function') window.renderKasReminderPopup();
         }
 
         // 9. STANDALONE SECTION NAVIGATION (1 BY 1) + STRICT RELOG MAS'UL PASSWORD GUARD
@@ -8441,7 +8449,7 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
   kBtn.onclick = openAnn; document.body.appendChild(kBtn);
   setInterval(() => { kBtn.style.display = isKetua() ? 'block' : 'none'; }, 1000);
   // popup pengumuman "Penting" juga muncul setelah orang selesai masuk (login) tanpa perlu memuat ulang
-  setInterval(() => { try { const a = getAnn(); if (a.text && a.important && accessMode === 'thullab' && localStorage.getItem('qow_ann_day') !== a.id + '|' + localTodayIso() && !$('annPopup')) window.renderAnnouncement(); } catch (e) {} }, 1500);
+  setInterval(() => { try { if (typeof accessMode === 'undefined' || accessMode !== 'thullab') { if ($('annBanner') || $('annPopup')) window.renderAnnouncement(); return; } const a = getAnn(); if (a.text && a.important && localStorage.getItem('qow_ann_day') !== a.id + '|' + localTodayIso() && !$('annPopup')) window.renderAnnouncement(); } catch (e) {} }, 1500);
 
   // ---------- Cadangan data ----------
   function downloadBackup() {
@@ -8968,8 +8976,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 02-12-r12</div>
-<script>console.info('Qowwamoon build 02-12-r12');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 02-12-r13</div>
+<script>console.info('Qowwamoon build 02-12-r13');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
