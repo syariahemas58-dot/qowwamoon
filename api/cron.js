@@ -153,6 +153,8 @@ async function schedulePush(apiKey, { key, title, body, section, sendAfterWibIso
     contents: { en: body },
     url: SITE_URL + '/?sec=' + encodeURIComponent(section || 'beranda'),
     chrome_web_icon: SITE_URL + '/apple-touch-icon.png',
+    priority: 10,
+    ttl: 3600,
     idempotency_key: makeUuid(key)
   };
 
@@ -163,7 +165,7 @@ async function schedulePush(apiKey, { key, title, body, section, sendAfterWibIso
     }
   }
 
-  let resp = await fetch('https://api.onesignal.com/notifications', {
+  let resp = await fetch('https://api.onesignal.com/notifications?c=push', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
@@ -175,7 +177,7 @@ async function schedulePush(apiKey, { key, title, body, section, sendAfterWibIso
 
   if (!resp.ok && /segment/i.test(JSON.stringify(data || ''))) {
     payload.included_segments = ['Subscribed Users'];
-    resp = await fetch('https://api.onesignal.com/notifications', {
+    resp = await fetch('https://api.onesignal.com/notifications?c=push', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',

@@ -132,18 +132,36 @@
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
       window.__qwmOneSignal = null;
+      window.__qwmOneSignalError = '';
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
         window.__qwmOneSignal = OneSignal;
-        await OneSignal.init({
-          appId: "4b1c7087-f447-4a93-8c2f-240d5c231e80",
-          allowLocalhostAsSecureOrigin: true,
-        });
+        try {
+          await OneSignal.init({
+            appId: "4b1c7087-f447-4a93-8c2f-240d5c231e80",
+            allowLocalhostAsSecureOrigin: true,
+          });
+        } catch (initErr) {
+          window.__qwmOneSignalError = String((initErr && initErr.message) || initErr || 'Init gagal');
+        }
         try {
           if (OneSignal.User && OneSignal.User.PushSubscription && typeof OneSignal.User.PushSubscription.addEventListener === 'function') {
             OneSignal.User.PushSubscription.addEventListener('change', function() {
-              try { if (typeof window.runQwmAutoNotificationCheck === 'function') window.runQwmAutoNotificationCheck(); } catch (e) {}
+              try {
+                if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
+                if (typeof window.runQwmAutoNotificationCheck === 'function') window.runQwmAutoNotificationCheck();
+              } catch (e) {}
             });
+          }
+          // Jika izin browser sudah granted tapi Push Token belum terbentuk, coba optIn otomatis
+          if ('Notification' in window && Notification.permission === 'granted' && OneSignal.User && OneSignal.User.PushSubscription) {
+            if (!OneSignal.User.PushSubscription.token || !OneSignal.User.PushSubscription.optedIn) {
+              try {
+                await OneSignal.User.PushSubscription.optIn();
+              } catch (optErr) {
+                window.__qwmOneSignalError = String((optErr && optErr.message) || optErr || '');
+              }
+            }
           }
           if (typeof window.syncOneSignalStudentIdentity === 'function') {
             window.syncOneSignalStudentIdentity();
@@ -4374,6 +4392,7 @@
             document.getElementById('entryGateOverlay').classList.add('hidden');
             applyAccessModeUI();
             switchSection('beranda');
+            if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
             showToast("Ahlan wa Sahlan!");
         }
 
@@ -4522,6 +4541,7 @@
                 document.getElementById('entryGateOverlay').classList.add('hidden');
                 applyAccessModeUI();
                 switchSection('masul');
+                if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
                 showToast("Ahlan wa Sahlan di Portal Khusus Mas'ul Absensi!");
             } else {
                 showToast("Password Mas'ul tidak sesuai!", "error");
@@ -4981,6 +5001,7 @@
                     title: '📌 Tugas Baru' + (mLabel ? ' • ' + mLabel : ''),
                     body: title + ' (Deadline: ' + dl + ')',
                     section: 'jadwal-tugas',
+                    audience: 'all',
                     idempotencyKey: 'push_task_' + taskObj.id
                 });
             }
@@ -5109,6 +5130,7 @@
                     title: '📝 Jadwal Ujian Baru (' + type.toUpperCase() + ')',
                     body: title + ' • ' + dateStr + ' (' + timeText + ')',
                     section: 'jadwal-ujian',
+                    audience: 'all',
                     idempotencyKey: 'push_exam_' + dVal + '_' + title
                 });
             }
@@ -8388,10 +8410,15 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
     localStorage.setItem(ANN_KEY, JSON.stringify({ id: annId, text, important: !!important, by: myName(), ts: Date.now() }));
     window.renderAnnouncement(); toast('Menyimpan…');
     if (text && typeof window.sendQwmServerPush === 'function') {
+      const allStudentIds = (typeof students !== 'undefined' && Array.isArray(students))
+        ? students.map(s => s.id)
+        : [];
       window.sendQwmServerPush({
         title: '📢 Pengumuman dari Rois Fasl',
         body: text,
         section: 'beranda',
+        audience: 'thullab',
+        targetStudentIds: allStudentIds,
         idempotencyKey: 'push_ann_' + annId
       });
     }
@@ -8507,6 +8534,7 @@ window.tr = function (id, ar, en) { const l = window.LANG(); return l === 'ar' ?
             title: '💰 Pengingat Kas Kelas (' + yr + ')',
             body: 'Ada iuran kas kelas sampai bulan ' + kasSel.name + ' ' + yr + ' yang belum tercatat. Ketuk untuk cek rinciannya.',
             section: 'kas',
+            audience: 'thullab',
             targetStudentIds,
             idempotencyKey: 'push_kas_' + remId
           });
@@ -8940,8 +8968,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 01-12-r11</div>
-<script>console.info('Qowwamoon build 01-12-r11');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 02-12-r12</div>
+<script>console.info('Qowwamoon build 02-12-r12');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
@@ -8957,14 +8985,68 @@ window.openMemberPhotoPopup = function () {
     const os = window.__qwmOneSignal || window.OneSignal;
     try {
       if (os && os.User && os.User.PushSubscription) {
+        const optedIn = !!os.User.PushSubscription.optedIn;
+        const id = os.User.PushSubscription.id || '';
+        const token = os.User.PushSubscription.token || '';
         return {
           ready: true,
-          optedIn: !!os.User.PushSubscription.optedIn,
-          id: os.User.PushSubscription.id || ''
+          optedIn,
+          id,
+          token,
+          connected: Boolean(optedIn && id && token)
         };
       }
     } catch (e) {}
-    return { ready: false, optedIn: false, id: '' };
+    return { ready: false, optedIn: false, id: '', token: '', connected: false };
+  }
+
+  async function runPushDiagnosticAndOptIn() {
+    const os = window.__qwmOneSignal || window.OneSignal;
+    if (!os || !os.User || !os.User.PushSubscription) {
+      return { ok: false, reason: 'SDK OneSignal belum termuat (kemungkinan diblokir AdBlocker / Brave Shields / jaringan).' };
+    }
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        await os.Notifications.requestPermission();
+      }
+      if ('Notification' in window && Notification.permission !== 'granted') {
+        return { ok: false, reason: 'Izin notifikasi belum disetujui browser.' };
+      }
+      await os.User.PushSubscription.optIn();
+      // Tunggu sampai 3 detik hingga token terdaftar ke server push
+      for (let i = 0; i < 6; i++) {
+        const cur = getOneSignalSubInfo();
+        if (cur.connected) {
+          window.__qwmOneSignalError = '';
+          if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
+          return { ok: true, sub: cur };
+        }
+        await new Promise(r => setTimeout(r, 500));
+      }
+      // Jika token masih kosong, cek langsung status Service Worker & PushManager
+      let swReason = '';
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        const osSw = regs.find(r => {
+          const u = (r.active && r.active.scriptURL) || (r.installing && r.installing.scriptURL) || (r.waiting && r.waiting.scriptURL) || '';
+          return u.indexOf('OneSignalSDKWorker') !== -1;
+        });
+        if (!osSw) {
+          swReason = 'Service Worker OneSignalSDKWorker.js belum terdaftar di browser ini.';
+        } else if (osSw.pushManager) {
+          const pushSub = await osSw.pushManager.getSubscription();
+          if (!pushSub) {
+            swReason = 'Browser menolak pembuatan Push Token (jika pakai Brave, aktifkan "Use Google services for push messaging" di Settings, atau pakai Google Chrome tanpa VPN/AdBlocker).';
+          }
+        }
+      }
+      const errDetail = window.__qwmOneSignalError || swReason || 'Push token masih kosong dari browser.';
+      return { ok: false, reason: errDetail };
+    } catch (e) {
+      const msg = String((e && e.message) || e || 'Gagal mendaftar push.');
+      window.__qwmOneSignalError = msg;
+      return { ok: false, reason: msg };
+    }
   }
 
   function getPrefs() {
@@ -9343,14 +9425,25 @@ window.openMemberPhotoPopup = function () {
     if (pill) pill.remove();
 
     if (perm === 'granted') {
+      if (typeof window.syncOneSignalStudentIdentity === 'function') {
+        window.syncOneSignalStudentIdentity();
+      }
+      const isGuestMode = (typeof accessMode !== 'undefined' && accessMode === 'guest');
+      const confirmBody = isGuestMode
+        ? tr(
+            'Jadwal kuliah, jadwal ujian & deadline tugas akan otomatis muncul di HP antum.',
+            'ستصلك إشعارات جدول المحاضرات والاختبارات ومواعيد الواجبات تلقائياً.',
+            'Class schedule, exams & task deadlines will now alert your phone.'
+          )
+        : tr(
+            'Pengumuman Rois, kas kelas, jadwal kuliah, jadwal ujian & deadline tugas akan otomatis muncul di HP antum.',
+            'ستصلك إشعارات الإعلانات والصندوق والمحاضرات والاختبارات والواجبات تلقائياً.',
+            'Announcements, treasury reminders, class schedule, exams & task deadlines will now alert your phone.'
+          );
       await dispatchSystemNotification(
         '',
         tr('✅ Notifikasi QOWWAMOON Aktif!', '✅ تم تفعيل إشعارات قوامون!', '✅ QOWWAMOON Notifications Enabled!'),
-        tr(
-          'Pengumuman Rois, kas kelas, jadwal kuliah, jadwal ujian & deadline tugas akan otomatis muncul di HP antum.',
-          'ستصلك إشعارات الإعلانات والصندوق والمحاضرات والاختبارات والواجبات تلقائياً.',
-          'Announcements, treasury reminders, class schedule, exams & task deadlines will now alert your phone.'
-        ),
+        confirmBody,
         'beranda'
       );
       showToast(tr('Notifikasi HP berhasil diaktifkan!', 'تم تفعيل الإشعارات بنجاح!', 'Phone notifications enabled!'));
@@ -9385,6 +9478,7 @@ window.openMemberPhotoPopup = function () {
 
     const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
     const prefs = getPrefs();
+    const isGuestMode = (typeof accessMode !== 'undefined' && accessMode === 'guest');
 
     const statusHtml = perm === 'granted'
       ? `<span class="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-xs font-extrabold"><i class="fa-solid fa-circle-check"></i> ${tr('Aktif di HP Ini', 'مفعّل على هذا الجهاز', 'Active on This Device')}</span>`
@@ -9419,12 +9513,15 @@ window.openMemberPhotoPopup = function () {
           </div>
           ${perm === 'granted' ? (() => {
             const sub = getOneSignalSubInfo();
-            return `<div class="flex items-center justify-between pt-1.5 border-t border-olive-200/70">
-              <span class="text-[11px] font-bold text-olive-700">${tr('Koneksi Push (Saat App Tutup):', 'اتصال الإشعارات في الخلفية:', 'Background Push Link:')}</span>
-              ${sub.optedIn
-                ? `<span class="text-[11px] font-extrabold text-emerald-700"><i class="fa-solid fa-wifi mr-1"></i>${tr('Terhubung', 'متصل', 'Connected')}</span>`
-                : `<button type="button" id="btnResyncOneSignal" class="text-[11px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-lg cursor-pointer">${tr('Sambungkan Ulang', 'إعادة الربط', 'Reconnect')}</button>`
-              }
+            return `<div class="space-y-1.5 pt-1.5 border-t border-olive-200/70">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-olive-700">${tr('Koneksi Push (Saat App Tutup):', 'اتصال الإشعارات في الخلفية:', 'Background Push Link:')}</span>
+                ${sub.connected
+                  ? `<span class="text-[11px] font-extrabold text-emerald-700"><i class="fa-solid fa-wifi mr-1"></i>${tr('Terhubung (Token Aktif)', 'متصل', 'Connected')}</span>`
+                  : `<button type="button" id="btnResyncOneSignal" class="text-[11px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-lg cursor-pointer">${tr('Sambungkan Ulang', 'إعادة الربط', 'Reconnect')}</button>`
+                }
+              </div>
+              ${!sub.connected ? `<p id="qwmPushDiagNote" class="text-[10px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">${window.__qwmOneSignalError ? window.__qwmOneSignalError : tr('Push token belum aktif di browser ini. Ketuk "Sambungkan Ulang" di atas untuk mendaftar & cek penyebabnya.', 'لم يتفعّل رمز الإشعار بعد. اضغط إعادة الربط.', 'Push token not active yet. Tap Reconnect above.')}</p>` : ''}
             </div>`;
           })() : ''}
         </div>
@@ -9457,7 +9554,11 @@ window.openMemberPhotoPopup = function () {
         ` : ''}
 
         <div class="space-y-2 text-xs">
-          <span class="font-extrabold text-olive-900 block">${tr('Jenis Pengingat Otomatis:', 'أنواع التذكيرات التلقائية:', 'Active Reminder Categories:')}</span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-olive-900 block">${tr('Jenis Pengingat Otomatis:', 'أنواع التذكيرات التلقائية:', 'Active Reminder Categories:')}</span>
+            ${isGuestMode ? `<span class="text-[10px] font-extrabold bg-cream-200 text-olive-800 px-2 py-0.5 rounded-full">${tr('Mode Tamu', 'وضع الزائر', 'Guest Mode')}</span>` : ''}
+          </div>
+          ${!isGuestMode ? `
           <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
             <span class="font-bold text-olive-900"><i class="fa-solid fa-bullhorn text-[#607456] w-5"></i> ${tr('Pengumuman dari Rois Fasl', 'إعلانات رئيس الفصل', 'Announcements from Rois Fasl')}</span>
             <input type="checkbox" data-pref="ann" ${prefs.ann ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
@@ -9466,6 +9567,11 @@ window.openMemberPhotoPopup = function () {
             <span class="font-bold text-olive-900"><i class="fa-solid fa-wallet text-[#607456] w-5"></i> ${tr('Pengingat Kas Kelas', 'تذكير صندوق الفصل', 'Class Treasury Reminders')}</span>
             <input type="checkbox" data-pref="kas" ${prefs.kas ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
           </label>
+          ` : `
+          <p class="text-[11px] text-olive-600 bg-cream-50 border border-olive-200/80 rounded-xl px-3 py-2 leading-snug">
+            ${tr('Khusus Mode Tamu: notifikasi hanya mencakup jadwal kuliah, jadwal ujian, dan tugas (pengumuman Rois & kas kelas hanya untuk Thullab).', 'خاص بوضع الزائر: تقتصر الإشعارات على جدول المحاضرات والاختبارات والواجبات فقط.', 'Guest Mode: alerts cover class schedule, exams & tasks only (Rois announcements & treasury are for Thullab only).')}
+          </p>
+          `}
           <label class="flex items-center justify-between p-2.5 rounded-xl bg-cream-50 border border-olive-200 cursor-pointer">
             <span class="font-bold text-olive-900"><i class="fa-solid fa-book-open text-[#607456] w-5"></i> ${tr('Jadwal Kuliah (10 menit sebelum masuk)', 'جدول المحاضرات (قبل ١٠ دقائق)', 'Class Schedule (10 mins before)')}</span>
             <input type="checkbox" data-pref="kelas" ${prefs.kelas ? 'checked' : ''} class="w-4 h-4 accent-[#607456]">
@@ -9507,18 +9613,18 @@ window.openMemberPhotoPopup = function () {
     const resyncBtn = overlay.querySelector('#btnResyncOneSignal');
     if (resyncBtn) {
       resyncBtn.onclick = async () => {
-        resyncBtn.textContent = '...';
-        const os = window.__qwmOneSignal || window.OneSignal;
-        try {
-          if (os && os.User && os.User.PushSubscription) {
-            await os.User.PushSubscription.optIn();
-            showToast(tr('Koneksi push berhasil disambungkan ulang!', 'تم إعادة ربط الإشعارات بنجاح!', 'Push connection re-synced!'));
-          } else {
-            showToast(tr('OneSignal sedang memuat. Tunggu 3 detik lalu ketuk lagi.', 'جارٍ تحميل OneSignal. انتظر ٣ ثوانٍ ثم حاول مرة أخرى.', 'OneSignal is loading. Wait 3 seconds and try again.'), 'error');
-          }
-          setTimeout(() => openNotifSettingsModal(), 1200);
-        } catch (e) {
-          showToast(tr('Gagal menyambungkan. Coba tutup lalu buka ulang aplikasi.', 'تعذّر الربط. أعد فتح التطبيق.', 'Failed to connect. Try reopening the app.'), 'error');
+        resyncBtn.disabled = true;
+        resyncBtn.textContent = 'Menghubungkan...';
+        const res = await runPushDiagnosticAndOptIn();
+        if (res.ok) {
+          showToast(tr('Push Token berhasil aktif! Siap menerima notifikasi saat app ditutup.', 'تم تفعيل رمز الإشعارات بنجاح!', 'Push Token active! Ready for background notifications.'));
+          openNotifSettingsModal();
+        } else {
+          showToast(res.reason || 'Gagal membuat Push Token.', 'error');
+          const diagEl = overlay.querySelector('#qwmPushDiagNote');
+          if (diagEl) diagEl.textContent = res.reason || 'Push token belum aktif.';
+          resyncBtn.disabled = false;
+          resyncBtn.textContent = tr('Sambungkan Ulang', 'إعادة الربط', 'Reconnect');
         }
       };
     }
@@ -9526,10 +9632,20 @@ window.openMemberPhotoPopup = function () {
     const srvTestBtn = overlay.querySelector('#btnTestServerPush');
     if (srvTestBtn) {
       srvTestBtn.onclick = async () => {
-        const sub = getOneSignalSubInfo();
-        if (!sub.id || !sub.optedIn) {
-          showToast(tr('Koneksi push belum tersambung. Ketuk "Sambungkan Ulang" dulu di atas.', 'الاتصال غير مفعّل بعد. اضغط "إعادة الربط" أعلاه.', 'Push not connected yet. Tap "Reconnect" above first.'), 'error');
-          return;
+        let sub = getOneSignalSubInfo();
+        if (!sub.connected) {
+          srvTestBtn.disabled = true;
+          srvTestBtn.textContent = 'Menyambungkan Push Token...';
+          const res = await runPushDiagnosticAndOptIn();
+          if (!res.ok) {
+            showToast(res.reason || tr('Push Token belum aktif di browser ini.', 'رمز الإشعارات غير مفعّل.', 'Push Token not active.'), 'error');
+            const diagEl = overlay.querySelector('#qwmPushDiagNote');
+            if (diagEl) diagEl.textContent = res.reason || '';
+            srvTestBtn.disabled = false;
+            srvTestBtn.textContent = tr('Tes Push Server (Tutup App — Muncul 10 Detik)', 'اختبار إشعار الخادم', 'Test Background Push (Close App — 10s)');
+            return;
+          }
+          sub = res.sub;
         }
         srvTestBtn.disabled = true;
         srvTestBtn.textContent = tr('Menjadwalkan push 10 detik...', 'جارٍ الجدولة...', 'Scheduling 10s push...');
@@ -9575,6 +9691,7 @@ window.openMemberPhotoPopup = function () {
         const cur = getPrefs();
         cur[chk.getAttribute('data-pref')] = chk.checked;
         savePrefs(cur);
+        if (typeof window.syncOneSignalStudentIdentity === 'function') window.syncOneSignalStudentIdentity();
         showToast(tr('Pengaturan notifikasi disimpan.', 'تم حفظ إعدادات الإشعارات.', 'Notification settings saved.'));
       };
     });
@@ -9619,8 +9736,10 @@ window.openMemberPhotoPopup = function () {
       const params = new URLSearchParams(location.search);
       const sec = params.get('sec');
       if (sec && typeof accessMode !== 'undefined' && (accessMode === 'thullab' || accessMode === 'guest')) {
+        const guestAllowedSecs = new Set(['beranda', 'faedah', 'jadwal-kelas', 'jadwal-tugas', 'jadwal-ujian', 'struktur', 'anggota']);
+        const safeSec = (accessMode === 'guest' && !guestAllowedSecs.has(sec)) ? 'beranda' : sec;
         if (typeof switchSection === 'function') {
-          switchSection(sec);
+          switchSection(safeSec);
         }
         history.replaceState(null, '', location.pathname);
       }
@@ -9637,21 +9756,61 @@ window.openMemberPhotoPopup = function () {
     });
   }
 
-  // Sinkronkan identitas Thullab ke OneSignal agar pengingat kas bisa dikirim privat per HP
+  // Sinkronkan identitas & peran (Thullab vs Tamu) ke OneSignal agar:
+  // - Thullab mendapat semua notif sesuai preferensi (termasuk Pengumuman Rois & Kas privat)
+  // - Tamu HANYA mendapat notif fitur Mode Tamu (Jadwal Kuliah, Jadwal Ujian & Tugas)
   let lastLoggedOsId = null;
+  let lastSyncedTagSig = '';
   window.syncOneSignalStudentIdentity = async function () {
     const os = window.__qwmOneSignal || window.OneSignal;
-    if (!os || typeof os.login !== 'function') return;
+    if (!os) return;
     try {
-      if (typeof accessMode !== 'undefined' && accessMode === 'thullab' && typeof loggedInStudentId !== 'undefined' && loggedInStudentId) {
+      const sub = getOneSignalSubInfo();
+      const prefs = getPrefs();
+      const mode = (typeof accessMode !== 'undefined' && accessMode) ? accessMode : 'none';
+
+      if (mode === 'thullab' && typeof loggedInStudentId !== 'undefined' && loggedInStudentId) {
+        if (!sub.connected) return; // Tunggu sampai push token aktif dulu sebelum login
         const extId = 'qow_stu_' + String(loggedInStudentId);
-        if (lastLoggedOsId !== extId) {
+        if (typeof os.login === 'function' && lastLoggedOsId !== extId) {
           await os.login(extId);
           lastLoggedOsId = extId;
         }
-      } else if (lastLoggedOsId) {
-        if (typeof os.logout === 'function') await os.logout();
-        lastLoggedOsId = null;
+        const tags = {
+          role: 'thullab',
+          pref_ann: prefs.ann ? '1' : '0',
+          pref_kas: prefs.kas ? '1' : '0',
+          pref_kelas: prefs.kelas ? '1' : '0',
+          pref_ujian: prefs.ujian ? '1' : '0',
+          pref_tugas: prefs.tugas ? '1' : '0'
+        };
+        const sig = extId + '|' + JSON.stringify(tags);
+        if (os.User && typeof os.User.addTags === 'function' && lastSyncedTagSig !== sig) {
+          await os.User.addTags(tags);
+          lastSyncedTagSig = sig;
+        }
+      } else {
+        // Mode Tamu / Mas'ul / Logout: pastikan alias Thullab dicabut agar tidak menerima notif Rois/Kas
+        const curExt = (os.User && os.User.externalId) ? String(os.User.externalId) : '';
+        if ((lastLoggedOsId || curExt.startsWith('qow_stu_')) && typeof os.logout === 'function') {
+          await os.logout();
+          lastLoggedOsId = null;
+        }
+        if (!sub.connected) return;
+        const roleTag = (mode === 'guest') ? 'guest' : (mode === 'masul' ? 'masul' : 'none');
+        const tags = {
+          role: roleTag,
+          pref_ann: '0',
+          pref_kas: '0',
+          pref_kelas: (roleTag === 'guest' && prefs.kelas) ? '1' : '0',
+          pref_ujian: (roleTag === 'guest' && prefs.ujian) ? '1' : '0',
+          pref_tugas: (roleTag === 'guest' && prefs.tugas) ? '1' : '0'
+        };
+        const sig = roleTag + '|' + JSON.stringify(tags);
+        if (os.User && typeof os.User.addTags === 'function' && lastSyncedTagSig !== sig) {
+          await os.User.addTags(tags);
+          lastSyncedTagSig = sig;
+        }
       }
     } catch (e) {}
   };
