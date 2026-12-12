@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Reset Absensi — Qowwamoon</title>
+<style>
+  :root { --olive:#607456; --olive-d:#4d5e45; --cream:#FAF6F0; --ink:#2d3b28; --red:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; line-height:1.5; }
+  main { max-width:720px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { font-size:13px; color:#5b6b54; margin:0 0 16px; }
+  .card { background:#fff; border:1px solid #d9d2c0; border-radius:16px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .warn { background:#fff4e5; border:1px solid #f0c987; color:#7a4a00; border-radius:12px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:7px 6px; border-bottom:1px solid #eee7d6; }
+  th { font-size:12px; color:#5b6b54; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .scroll { max-height:340px; overflow:auto; border:1px solid #eee7d6; border-radius:10px; padding:0 6px; }
+  button { font:inherit; font-weight:700; border-radius:10px; padding:9px 14px; border:1px solid var(--olive); background:#fff; color:var(--olive-d); cursor:pointer; }
+  button.main { background:var(--olive); color:#fff; }
+  button.danger { background:var(--red); border-color:var(--red); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  input[type=password], input[type=text] { width:100%; padding:10px; border:1px solid #bbb; border-radius:10px; font:inherit; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .stat { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .stat div { background:#f4efe0; border-radius:12px; padding:8px 12px; font-size:12px; }
+  .stat b { display:block; font-size:18px; }
+  #log { font-size:13px; white-space:pre-line; }
+  .ok { color:#1b6b34; font-weight:700; } .bad { color:var(--red); font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reset Data Absensi</h1>
+  <p class="sub">Alat sekali pakai untuk pengurus. Hapus file ini dari GitHub setelah selesai dipakai.</p>
+  <div class="warn">Lakukan saat <b>tidak ada yang sedang mengabsen</b>. Cadangan data otomatis terunduh sebelum penghapusan. Data Mustawa yang sudah diarsipkan tidak disentuh.</div>
+
+  <div class="card">
+    <h2>1. Data absensi saat ini (Mustawa aktif)</h2>
+    <p id="status" class="sub">Memuat data dari server…</p>
+    <div class="stat" id="stat" hidden></div>
+    <div id="tableBox" hidden>
+      <p class="sub" style="margin-bottom:6px">Centang tanggal yang datanya ingin <b>dihapus</b>. Semua sudah dicentang (reset total). Hilangkan centang pada tanggal yang datanya asli dan ingin dipertahankan.</p>
+      <div class="scroll"><table><thead><tr><th></th><th>Tanggal</th><th class="n">Sesi</th><th class="n">Ghoib</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="row"><button id="btnAll">Pilih semua</button><button id="btnNone">Kosongkan pilihan</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Masuk sebagai pengurus</h2>
+    <input type="password" id="pwd" placeholder="Password pengurus" autocomplete="current-password">
+    <div class="row"><button class="main" id="btnLogin">Masuk</button><span id="loginMsg" class="sub" style="align-self:center;margin:0"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Hapus</h2>
+    <p class="sub">Ketik <b>RESET</b> lalu tekan tombol hapus.</p>
+    <input type="text" id="confirmTxt" placeholder="RESET" autocomplete="off">
+    <div class="row"><button class="danger" id="btnDelete" disabled>Hapus data absensi yang dicentang</button></div>
+    <p id="log" style="margin-top:12px"></p>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getAuth, signInWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+const cfg = { apiKey: 'AIzaSyDDMrMhED41-9A3UhozBbqe6Ec6X4VrRjQ', authDomain: 'qowwamoon.firebaseapp.com', projectId: 'qowwamoon', appId: '1:23930847825:web:10dab6b4e225e9fc07ae70' };
+const app = initializeApp(cfg), db = getFirestore(app), auth = getAuth(app);
+const ref = doc(db, 'data', 'qow_maddah_att_v6');
+const $ = id => document.getElementById(id);
+let loggedIn = false, logs = {};
+
+// <PURE>
+function dateOf(k) { return /^\d{4}-\d{2}-\d{2}_/.test(k) ? k.slice(0, 10) : 'lainnya'; }
+function summarize(l) {
+  const by = {}, kids = new Set(); let totalG = 0;
+  for (const k of Object.keys(l)) {
+    const d = dateOf(k), e = l[k] || {};
+    by[d] = by[d] || { sesi: 0, ghoib: 0 }; by[d].sesi++;
+    for (const sid in e) if (e[sid] === 'Ghoib') { by[d].ghoib++; totalG++; kids.add(sid); }
+  }
+  return { by, totalG, siswa: kids.size, sesi: Object.keys(l).length };
+}
+function removeDates(l, dates) { const out = {}; for (const k of Object.keys(l)) if (!dates.has(dateOf(k))) out[k] = l[k]; return out; }
+// </PURE>
+
+const hari = d => d === 'lainnya' ? 'Data lain' : new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const say = (t, cls) => { $('log').innerHTML = ''; const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; $('log').appendChild(s); };
+
+async function load() {
+  try {
+    const snap = await getDoc(ref);
+    logs = snap.exists() ? JSON.parse(snap.data().json || '{}') : {};
+  } catch (e) { $('status').textContent = 'Gagal memuat data: ' + (e.code || e.message); $('status').className = 'sub bad'; return; }
+  const sm = summarize(logs);
+  $('status').textContent = sm.sesi ? 'Data berhasil dimuat dari server.' : 'Tidak ada data absensi tersimpan di server.';
+  $('stat').hidden = false;
+  $('stat').innerHTML = '<div><b>' + sm.sesi + '</b>sesi tercatat</div><div><b>' + sm.totalG + '</b>entri ghoib</div><div><b>' + sm.siswa + '</b>Thullab pernah ghoib</div>';
+  const dates = Object.keys(sm.by).sort().reverse();
+  $('rows').innerHTML = '';
+  dates.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><input type="checkbox" checked data-d="' + d + '"></td><td></td><td class="n">' + sm.by[d].sesi + '</td><td class="n">' + sm.by[d].ghoib + '</td>';
+    tr.children[1].textContent = hari(d); $('rows').appendChild(tr);
+  });
+  $('tableBox').hidden = !dates.length;
+  refresh();
+}
+const chosen = () => new Set([...document.querySelectorAll('input[data-d]:checked')].map(x => x.dataset.d));
+function refresh() { $('btnDelete').disabled = !(loggedIn && $('confirmTxt').value.trim() === 'RESET' && chosen().size > 0); }
+$('btnAll').onclick = () => { document.querySelectorAll('input[data-d]').forEach(x => x.checked = true); refresh(); };
+$('btnNone').onclick = () => { document.querySelectorAll('input[data-d]').forEach(x => x.checked = false); refresh(); };
+$('rows').addEventListener('change', refresh); $('confirmTxt').addEventListener('input', refresh);
+
+async function login() {
+  $('loginMsg').textContent = 'Memeriksa…'; $('loginMsg').className = 'sub';
+  try { await signInWithEmailAndPassword(auth, 'pengurus@qowwamoon.app', $('pwd').value); loggedIn = true; $('loginMsg').textContent = 'Berhasil masuk.'; $('loginMsg').className = 'ok'; $('pwd').value = ''; }
+  catch (e) { loggedIn = false; $('loginMsg').textContent = 'Password salah atau tidak punya izin.'; $('loginMsg').className = 'bad'; }
+  refresh();
+}
+$('btnLogin').onclick = login; $('pwd').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('btnDelete').onclick = async () => {
+  const dates = chosen(); if (!loggedIn || !dates.size) return;
+  if (!confirm('Hapus data absensi pada ' + dates.size + ' tanggal terpilih? Tindakan ini tidak bisa dibatalkan (cadangan akan diunduh dulu).')) return;
+  $('btnDelete').disabled = true; say('Mengambil data terbaru…');
+  try {
+    const snap = await getDoc(ref); const latest = snap.exists() ? JSON.parse(snap.data().json || '{}') : {};
+    download('cadangan-absensi-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'qowwamoon', key: 'qow_maddah_att_v6', exportedAt: new Date().toISOString(), json: JSON.stringify(latest) }));
+    const next = removeDates(latest, dates);
+    say('Menghapus…');
+    await setDoc(ref, { json: JSON.stringify(next) });
+    const check = JSON.parse((await getDoc(ref)).data().json || '{}');
+    const left = summarize(check);
+    say('Selesai. Sisa data di server: ' + left.sesi + ' sesi, ' + left.totalG + ' entri ghoib.\nPerangkat lain ikut diperbarui otomatis saat web terbuka. Setelah ini, hapus file reset-absensi.html dari GitHub.', 'ok');
+    $('confirmTxt').value = ''; await load();
+  } catch (e) { say('Gagal menghapus: ' + (e.code || e.message), 'bad'); refresh(); }
+};
+load();
+</script>
+</body>
+</html>
