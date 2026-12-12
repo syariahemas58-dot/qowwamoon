@@ -1968,6 +1968,8 @@
                 lblNextLectureDay: "JADWAL HARI KULIAH BERIKUTNYA",
                 msgNoClassTomorrow: "Tidak ada perkuliahan untuk besok, selamat beristirahat dan manfaatkan waktu luangmu!",
                 msgNoClassToday: "Tidak ada perkuliahan hari ini, selamat beristirahat dan manfaatkan waktu luangmu!",
+            msgExamTomorrow: "Manfaatkan waktumu sebaik mungkin, dan jangan lupa murojaah!",
+            msgExamToday: "Manfaatkan waktumu sebaik mungkin, dan jangan lupa murojaah!",
                 lblPengingatUjianCard: "PENGINGAT UJIAN",
                 subPengingatUjianCard: "Agenda ujian terdekat",
                 lblPengingatTugasCard: "PENGINGAT TUGAS",
@@ -2232,6 +2234,8 @@
                 lblNextLectureDay: "جدول يوم الدراسة القادم",
                 msgNoClassTomorrow: "لا توجد محاضرات ليوم الغد، نتمنى لكم راحة سعيدة واغتنام وقت الفراغ فيما ينفع!",
                 msgNoClassToday: "لا توجد محاضرات لهذا اليوم، نتمنى لكم راحة سعيدة واغتنام وقت الفراغ فيما ينفع!",
+            msgExamTomorrow: "اغتنموا أوقاتكم خير اغتنام، ولا تنسوا المراجعة!",
+            msgExamToday: "اغتنموا أوقاتكم خير اغتنام، ولا تنسوا المراجعة!",
                 lblPengingatUjianCard: "تذكير الاختبارات",
                 subPengingatUjianCard: "أقرب اختبار قادم",
                 lblPengingatTugasCard: "تذكير الواجبات",
@@ -2496,6 +2500,8 @@
                 lblNextLectureDay: "NEXT LECTURE DAY SCHEDULE",
                 msgNoClassTomorrow: "No lectures scheduled for tomorrow, have a good rest and make the most of your free time!",
                 msgNoClassToday: "No lectures scheduled for today, have a good rest and make the most of your free time!",
+            msgExamTomorrow: "Make the best use of your time, and don't forget your murojaah (review)!",
+            msgExamToday: "Make the best use of your time, and don't forget your murojaah (review)!",
                 lblPengingatUjianCard: "EXAM REMINDER",
                 subPengingatUjianCard: "Nearest upcoming exam",
                 lblPengingatTugasCard: "TASK REMINDERS",
@@ -4098,12 +4104,18 @@
                     subEl.textContent = targetDate.toLocaleDateString(localeMap[currentLang] || 'id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
                 }
                 if (listEl) {
-                    const holidayMsg = showingTomorrow ? dict.msgNoClassTomorrow : dict.msgNoClassToday;
+                    const examStat = getTaqwimDirosiStatusForDate(targetIso);
+                    const isExamDay = !indonesianNationalHolidays[targetIso] && !!examStat && examStat.kind === 'exam';
+                    const holidayMsg = isExamDay ? (showingTomorrow ? dict.msgExamTomorrow : dict.msgExamToday) : (showingTomorrow ? dict.msgNoClassTomorrow : dict.msgNoClassToday);
+                    const examRows = !isExamDay ? '' : examList.filter(ex => String(ex.startIso || '').slice(0, 10) === targetIso).map(ex => {
+                        const tt = typeof ex.title === 'string' ? ex.title : ((ex.title && (ex.title[currentLang] || ex.title.id)) || '');
+                        return `<div class="flex items-center justify-between gap-2 w-full bg-white border border-olive-200 rounded-xl px-3 py-2 text-[11px] font-bold text-olive-900"><span class="truncate">${tt}</span><span class="font-mono text-olive-600 shrink-0">${ex.timeDisplay || ''}</span></div>`;
+                    }).join('');
                     const holidayReason = indonesianNationalHolidays[targetIso] || getTaqwimDirosiStatusForDate(targetIso)?.title || (targetDow === 6 ? dict.daySat : dict.daySun);
                     listEl.innerHTML = `
                         <div class="my-auto p-6 rounded-3xl bg-cream-50 border-2 border-dashed border-olive-300 text-center space-y-3 flex flex-col items-center justify-center">
                             <div class="w-14 h-14 rounded-2xl bg-olive-100 text-[#607456] flex items-center justify-center text-2xl shadow-2xs">
-                                <i class="fa-solid fa-mug-hot"></i>
+                                <i class="fa-solid ${isExamDay ? 'fa-book-open-reader' : 'fa-mug-hot'}"></i>
                             </div>
                             <span class="text-[10px] font-extrabold uppercase tracking-wider bg-olive-100 text-[#607456] px-3 py-1 rounded-full">
                                 ${holidayReason}
@@ -4111,6 +4123,7 @@
                             <p class="text-xs sm:text-sm font-extrabold text-olive-900 leading-relaxed max-w-md">
                                 “${holidayMsg}”
                             </p>
+                            ${examRows ? `<div class="w-full space-y-1.5">${examRows}</div>` : ''}
                             <button type="button" onclick="berandaPeekNextDay = true; renderBerandaReminders();" class="mt-1 inline-flex items-center gap-1.5 bg-[#607456] hover:bg-olive-700 text-cream-100 font-extrabold text-[11px] px-4 py-2 rounded-xl shadow-xs transition cursor-pointer">
                                 <i class="fa-solid fa-calendar-Week"></i> <span>${dict.lblNextLectureDay}</span>
                             </button>
@@ -4824,11 +4837,37 @@
             titleInp.value = `${prefix} ${mad.name.id} (${mad.name.ar})`;
         }
 
+        // Absensi mengikuti Mustawa: saat Mustawa berganti, absensi Mustawa lama diarsipkan dan absensi Mustawa baru mulai dari 0
+        // (kembali ke Mustawa lama = datanya dikembalikan dari arsip).
+        const ATT_ARS = n => 'qow_att_arsip_m' + n + '_v1';
+        function switchAttendanceMustawa(oldM, newM) {
+            try { localStorage.setItem(ATT_ARS(oldM), JSON.stringify(maddahAttendanceLogs || {})); } catch (e) {}
+            let restored = {};
+            try { restored = JSON.parse(localStorage.getItem(ATT_ARS(newM)) || '{}') || {}; } catch (e) {}
+            maddahAttendanceLogs = restored;
+            try { localStorage.setItem(ATT_ARS(newM), '{}'); } catch (e) {}
+            setTimeout(() => {
+                try {
+                    const bad = ['qow_maddah_att_v6', ATT_ARS(oldM), ATT_ARS(newM)].filter(k => window.QOWSYNC && QOWSYNC.isSynced && !QOWSYNC.isSynced(k));
+                    if (bad.length) showToast(tr('Reset absensi belum tersimpan ke server (hanya di perangkat ini). Pastikan kamu masuk sebagai pengurus dan terhubung internet, lalu simpan ulang jadwal.', 'لم تُحفظ إعادة ضبط الحضور على الخادم (على هذا الجهاز فقط). تأكد من دخولك كمسؤول واتصالك بالإنترنت ثم احفظ الجدول مرة أخرى.', 'The attendance reset is not saved to the server yet (this device only). Make sure you are signed in as admin and online, then save the schedule again.'), 'error');
+                } catch (e) {}
+            }, 3500);
+        }
+
         function saveScheduleEditorChanges() {
             const newMustawaNum = Number(document.getElementById('editActiveMustawaNum')?.value) || 4;
             const newFaslNum = Number(document.getElementById('editActiveFaslNum')?.value) || 1;
             const newAcadYear = document.getElementById('editActiveAcademicYear')?.value.trim() || "1448 H / 2026-2027 M";
 
+            let mustawaSwitched = false;
+            if (newMustawaNum !== activeMustawaNum) {
+                const oM = activeMustawaNum;
+                if (!confirm(tr('Mengganti Mustawa ' + oM + ' ke ' + newMustawaNum + ' akan memulai absensi dari 0. Absensi Mustawa ' + oM + ' disimpan di arsip (dan dikembalikan jika Mustawa ' + oM + ' dipilih lagi). Lanjutkan?',
+                    'تغيير المستوى ' + oM + ' إلى ' + newMustawaNum + ' سيبدأ سجل الحضور من الصفر. يُحفظ حضور المستوى ' + oM + ' في الأرشيف ويُستعاد إذا اخترت المستوى ' + oM + ' مرة أخرى. هل تريد المتابعة؟',
+                    'Changing Mustawa ' + oM + ' to ' + newMustawaNum + ' will restart attendance from 0. Mustawa ' + oM + ' attendance is archived (and restored if you select Mustawa ' + oM + ' again). Continue?'))) return;
+                switchAttendanceMustawa(oM, newMustawaNum);
+                mustawaSwitched = true;
+            }
             activeMustawaNum = newMustawaNum;
             activeFaslNum = newFaslNum;
             activeAcademicYear = newAcadYear;
@@ -4854,7 +4893,7 @@
             onMasulDateChange();
             renderPrivateAttendanceCard();
             closeAdminScheduleEditorModal();
-            showToast("Jadwal kelas, Mustawa, الفصل الدراسي & perhitungan Hirman (3x SKS) berhasil diperbarui di seluruh halaman!");
+            showToast(mustawaSwitched ? tr("Mustawa diganti: absensi dimulai dari 0 (data Mustawa lama diarsipkan) dan jadwal diperbarui.", "تم تغيير المستوى: بدأ الحضور من الصفر (حُفظت بيانات المستوى السابق) وتم تحديث الجدول.", "Mustawa changed: attendance restarted from 0 (previous Mustawa archived) and the schedule was updated.") : "Jadwal kelas, Mustawa, الفصل الدراسي & perhitungan Hirman (3x SKS) berhasil diperbarui di seluruh halaman!");
         }
 
         function handleAdminTaskFilesSelect(event) {
@@ -8862,17 +8901,18 @@ window.openMemberPhotoPopup = function () {
     qow_announcement_v1: () => {},
     qow_expenses_kasreminder_v1: () => {}
   };
+  for (let n = 1; n <= 12; n++) S['qow_att_arsip_m' + n + '_v1'] = () => {}; // arsip absensi tiap Mustawa
   const last = {}, lastS = {}, lastK = {}, have = {}, haveS = {}, haveK = {};
   let db, fs, auth, am, ready = 0, applying = false, warned = false, rt, rm, rk;
   const orig = Storage.prototype.setItem;
   const toast = m => { try { showToast(m, 'error'); } catch (e) {} };
   const em = () => (auth && auth.currentUser && auth.currentUser.email) || '';
-  const canData = k => k === 'qow_custom_taqwim_v2' ? (em() === EM.masul || em() === EM.pengurus) : k === 'qow_announcement_v1' ? em() === EM.ketua : k === 'qow_maddah_att_v6' ? em() === EM.masul : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
+  const canData = k => k === 'qow_custom_taqwim_v2' ? (em() === EM.masul || em() === EM.pengurus) : k === 'qow_announcement_v1' ? em() === EM.ketua : k === 'qow_maddah_att_v6' ? (em() === EM.masul || em() === EM.pengurus) : KASK(k) ? em() === EM.bendahara : em() === EM.pengurus;
   const canon = o => { const r = {}; Object.keys(o).sort().forEach(k => r[k] = o[k]); return JSON.stringify(r); };
   const split = st => { const { roqm, role, ...rest } = st; const p = {}, k = {}; for (const f in rest) (KASF.test(f) ? k : p)[f] = rest[f]; return [p, k]; };
   const run = (list, ms, h) => { clearTimeout(h.t); h.t = setTimeout(() => list.forEach(n => { try { window[n] && window[n](); } catch (e) {} }), ms); };
   const hA = {}, hM = {}, hK = {};
-  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderIndonesianHolidaysPills','renderBerandaMiniCalendar','renderAnnouncement','renderKasReminderPopup'], 250, hA);
+  const rerender = () => run(['loadAndMergeCustomTaqwim','recalculateMaddahWeeklySaahAndHirman','syncGlobalAcademicLabels','renderWeeklyScheduleTable','renderTasksAndExams','renderBerandaReminders','renderBankSoalAndShortcuts','renderAnggotaDirectory','onMasulDateChange','renderPrivateAttendanceCard','renderIndonesianHolidaysPills','renderBerandaMiniCalendar','renderAnnouncement','renderKasReminderPopup'], 250, hA);
   const rerenderMembers = () => run(['renderAnggotaDirectory','renderExactStrukturalChart'], 250, hM);
   const rerenderKas = () => run(['renderKasSpreadsheet'], 250, hK);
 
@@ -8976,8 +9016,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 02-12-r13</div>
-<script>console.info('Qowwamoon build 02-12-r13');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 11-12-r16</div>
+<script>console.info('Qowwamoon build 11-12-r16');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
@@ -9077,11 +9117,23 @@ window.openMemberPhotoPopup = function () {
   }
 
   function wasSent(tag) {
-    try { return localStorage.getItem(SENT_PREFIX + tag) === '1'; } catch (e) { return false; }
+    try { return localStorage.getItem(SENT_PREFIX + tag) !== null; } catch (e) { return false; }
   }
 
   function markSent(tag) {
-    try { localStorage.setItem(SENT_PREFIX + tag, '1'); } catch (e) {}
+    try { localStorage.setItem(SENT_PREFIX + tag, String(Date.now())); } catch (e) {}
+  }
+
+  // hapus catatan 'sudah terkirim' yang lebih tua dari 45 hari (catatan berformat lama '1' diberi waktu sekarang agar ikut usang nanti)
+  function pruneSent() {
+    try {
+      const now = Date.now(), keep = 45 * 86400000, del = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(SENT_PREFIX)) { const v = localStorage.getItem(k); if (v === '1') localStorage.setItem(k, String(now)); else if (now - Number(v) > keep) del.push(k); }
+      }
+      del.forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
   }
 
   function updateBellIndicator() {
@@ -9269,14 +9321,8 @@ window.openMemberPhotoPopup = function () {
             if (idx >= 0) {
               const unpaid = months.slice(0, idx + 1).filter(m => !me[m.key]);
               if (unpaid.length > 0) {
-                const ml = unpaid.map(m => m.short).join(', ');
-                const amt = 'Rp ' + Number(unpaid.length * MONTHLY_FEE).toLocaleString('id-ID');
                 const title = tr('💰 Pengingat Kas Kelas', '💰 تذكير صندوق الفصل', '💰 Class Treasury Reminder');
-                const body = tr(
-                  `Kas kelas bulan ${ml} ${rem.year} belum tercatat (${amt}). Mohon diserahkan kepada Bendahara.`,
-                  `لم يُسجَّل صندوق الفصل لشهر ${ml} ${rem.year} (${amt}). يُرجى تسليمه إلى أمين الصندوق.`,
-                  `Class treasury for ${ml} ${rem.year} is unpaid (${amt}). Please pay the Treasurer.`
-                );
+                const body = tr('Ada pengingat kas dari Bendahara. Buka web untuk melihat detailnya.', 'لديك تذكير من أمين الصندوق. افتح الموقع لمعرفة التفاصيل.', 'You have a reminder from the Treasurer. Open the web for details.');
                 dispatchSystemNotification('kas_' + rem.id + '_' + todayIso, title, body, 'kas');
               }
             }
@@ -9709,8 +9755,7 @@ window.openMemberPhotoPopup = function () {
 
   // Show unobtrusive floating prompt pill if permission is still 'default'
   function maybeShowNotifPromptPill() {
-    if (!('Notification' in window) || Notification.permission !== 'default') return;
-    if (localStorage.getItem('qow_notif_pill_dismissed') === '1') return;
+    if (!('Notification' in window) || Notification.permission !== 'default') { const oldPill = document.getElementById('qwmNotifPromptPill'); if (oldPill) oldPill.remove(); return; }
     if (typeof accessMode === 'undefined' || !accessMode || accessMode === 'masul') return;
     if (document.getElementById('qwmNotifPromptPill')) return;
 
@@ -9724,17 +9769,7 @@ window.openMemberPhotoPopup = function () {
     btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span>' + tr('Aktifkan Notifikasi HP', 'تفعيل إشعارات الهاتف', 'Enable Phone Notifications') + '</span>';
     btn.onclick = () => window.requestQwmNotificationPermission();
 
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Tutup');
-    close.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:0 6px;cursor:pointer';
-    close.onclick = () => {
-      localStorage.setItem('qow_notif_pill_dismissed', '1');
-      pill.remove();
-    };
-
-    pill.append(btn, close);
+    pill.append(btn);
     document.body.appendChild(pill);
   }
 
@@ -9869,6 +9904,7 @@ window.openMemberPhotoPopup = function () {
   }
 
   window.addEventListener('load', () => {
+    pruneSent();
     updateBellIndicator();
     setTimeout(() => {
       handleNotificationDeepLink();
