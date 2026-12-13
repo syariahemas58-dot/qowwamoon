@@ -4840,6 +4840,18 @@
         // Absensi mengikuti Mustawa: saat Mustawa berganti, absensi Mustawa lama diarsipkan dan absensi Mustawa baru mulai dari 0
         // (kembali ke Mustawa lama = datanya dikembalikan dari arsip).
         const ATT_ARS = n => 'qow_att_arsip_m' + n + '_v1';
+        const SCHED_ARS = n => 'qow_jadwal_arsip_m' + n + '_v1';
+        function readSchedArchive(n) {
+            try { const v = localStorage.getItem(SCHED_ARS(n)); const o = v ? JSON.parse(v) : null; return (o && o.sched) ? o : null; } catch (e) { return null; }
+        }
+        function archiveSchedule(m) {
+            try { localStorage.setItem(SCHED_ARS(m), JSON.stringify({ sched: weeklyScheduleByDay, ts: Date.now() })); } catch (e) {}
+        }
+        function restoreSchedule(o) {
+            const sched = JSON.parse(JSON.stringify(o.sched));
+            Object.keys(sched).forEach(d => Object.keys(sched[d] || {}).forEach(h => { const c = sched[d][h]; if (c && c.maddahKey && !maddahCatalog[c.maddahKey]) c.maddahKey = null; }));
+            weeklyScheduleByDay = sched;
+        }
         function switchAttendanceMustawa(oldM, newM) {
             try { localStorage.setItem(ATT_ARS(oldM), JSON.stringify(maddahAttendanceLogs || {})); } catch (e) {}
             let restored = {};
@@ -4848,7 +4860,7 @@
             try { localStorage.setItem(ATT_ARS(newM), '{}'); } catch (e) {}
             setTimeout(() => {
                 try {
-                    const bad = ['qow_maddah_att_v6', ATT_ARS(oldM), ATT_ARS(newM)].filter(k => window.QOWSYNC && QOWSYNC.isSynced && !QOWSYNC.isSynced(k));
+                    const bad = ['qow_maddah_att_v6', ATT_ARS(oldM), ATT_ARS(newM), 'qow_weekly_sched_v1', SCHED_ARS(oldM), SCHED_ARS(newM)].filter(k => window.QOWSYNC && QOWSYNC.isSynced && !QOWSYNC.isSynced(k));
                     if (bad.length) showToast(tr('Reset absensi belum tersimpan ke server (hanya di perangkat ini). Pastikan kamu masuk sebagai pengurus dan terhubung internet, lalu simpan ulang jadwal.', 'لم تُحفظ إعادة ضبط الحضور على الخادم (على هذا الجهاز فقط). تأكد من دخولك كمسؤول واتصالك بالإنترنت ثم احفظ الجدول مرة أخرى.', 'The attendance reset is not saved to the server yet (this device only). Make sure you are signed in as admin and online, then save the schedule again.'), 'error');
                 } catch (e) {}
             }, 3500);
@@ -4859,13 +4871,17 @@
             const newFaslNum = Number(document.getElementById('editActiveFaslNum')?.value) || 1;
             const newAcadYear = document.getElementById('editActiveAcademicYear')?.value.trim() || "1448 H / 2026-2027 M";
 
-            let mustawaSwitched = false;
+            let mustawaSwitched = false, scheduleRestored = false;
             if (newMustawaNum !== activeMustawaNum) {
-                const oM = activeMustawaNum;
-                if (!confirm(tr('Mengganti Mustawa ' + oM + ' ke ' + newMustawaNum + ' akan memulai absensi dari 0. Absensi Mustawa ' + oM + ' disimpan di arsip (dan dikembalikan jika Mustawa ' + oM + ' dipilih lagi). Lanjutkan?',
-                    'تغيير المستوى ' + oM + ' إلى ' + newMustawaNum + ' سيبدأ سجل الحضور من الصفر. يُحفظ حضور المستوى ' + oM + ' في الأرشيف ويُستعاد إذا اخترت المستوى ' + oM + ' مرة أخرى. هل تريد المتابعة؟',
-                    'Changing Mustawa ' + oM + ' to ' + newMustawaNum + ' will restart attendance from 0. Mustawa ' + oM + ' attendance is archived (and restored if you select Mustawa ' + oM + ' again). Continue?'))) return;
-                switchAttendanceMustawa(oM, newMustawaNum);
+                const oM = activeMustawaNum, nM = newMustawaNum, rest = readSchedArchive(nM);
+                const msg = tr(
+                    'Mengganti Mustawa ' + oM + ' ke ' + nM + ':\n• Absensi dimulai dari 0 (absensi Mustawa ' + oM + ' diarsipkan).\n• Jadwal Mustawa ' + oM + ' diarsipkan.\n' + (rest ? '• Jadwal Mustawa ' + nM + ' DIKEMBALIKAN dari arsip (perubahan jadwal yang sedang kamu edit di jendela ini diabaikan).' : '• Mustawa ' + nM + ' dimulai dari salinan jadwal sekarang (perubahan jadwal di jendela ini ikut menjadi jadwal Mustawa ' + nM + ').') + '\n\nLanjutkan?',
+                    'تغيير المستوى ' + oM + ' إلى ' + nM + ':\n• يبدأ الحضور من الصفر (يُحفظ حضور المستوى ' + oM + ' في الأرشيف).\n• يُحفظ جدول المستوى ' + oM + ' في الأرشيف.\n' + (rest ? '• يُستعاد جدول المستوى ' + nM + ' من الأرشيف (تُهمل تعديلات الجدول المفتوحة في هذه النافذة).' : '• يبدأ المستوى ' + nM + ' من نسخة الجدول الحالي (تصبح تعديلات هذه النافذة جدول المستوى ' + nM + ').') + '\n\nهل تريد المتابعة؟',
+                    'Changing Mustawa ' + oM + ' to ' + nM + ':\n• Attendance restarts from 0 (Mustawa ' + oM + ' attendance is archived).\n• Mustawa ' + oM + ' schedule is archived.\n' + (rest ? '• Mustawa ' + nM + ' schedule is RESTORED from the archive (schedule edits open in this window are ignored).' : '• Mustawa ' + nM + ' starts from a copy of the current schedule (edits in this window become its schedule).') + '\n\nContinue?');
+                if (!confirm(msg)) return;
+                archiveSchedule(oM);
+                switchAttendanceMustawa(oM, nM);
+                if (rest) { restoreSchedule(rest); scheduleRestored = true; try { localStorage.setItem(SCHED_ARS(nM), '{}'); } catch (e) {} }
                 mustawaSwitched = true;
             }
             activeMustawaNum = newMustawaNum;
@@ -4873,7 +4889,7 @@
             activeAcademicYear = newAcadYear;
             selectedMustawa = activeMustawaNum;
 
-            document.querySelectorAll('.admin-sched-select').forEach(sel => {
+            if (!scheduleRestored) document.querySelectorAll('.admin-sched-select').forEach(sel => {
                 const d = Number(sel.getAttribute('data-day'));
                 const h = Number(sel.getAttribute('data-hour'));
                 const val = sel.value || null;
@@ -4893,7 +4909,7 @@
             onMasulDateChange();
             renderPrivateAttendanceCard();
             closeAdminScheduleEditorModal();
-            showToast(mustawaSwitched ? tr("Mustawa diganti: absensi dimulai dari 0 (data Mustawa lama diarsipkan) dan jadwal diperbarui.", "تم تغيير المستوى: بدأ الحضور من الصفر (حُفظت بيانات المستوى السابق) وتم تحديث الجدول.", "Mustawa changed: attendance restarted from 0 (previous Mustawa archived) and the schedule was updated.") : "Jadwal kelas, Mustawa, الفصل الدراسي & perhitungan Hirman (3x SKS) berhasil diperbarui di seluruh halaman!");
+            showToast(mustawaSwitched ? (scheduleRestored ? tr("Mustawa diganti: absensi dimulai dari 0 dan jadwal Mustawa ini dikembalikan dari arsip.", "تم تغيير المستوى: بدأ الحضور من الصفر واستُعيد جدول هذا المستوى من الأرشيف.", "Mustawa changed: attendance restarted from 0 and this Mustawa's schedule was restored from the archive.") : tr("Mustawa diganti: absensi dimulai dari 0 (data Mustawa lama diarsipkan) dan jadwal diperbarui.", "تم تغيير المستوى: بدأ الحضور من الصفر (حُفظت بيانات المستوى السابق) وتم تحديث الجدول.", "Mustawa changed: attendance restarted from 0 (previous Mustawa archived) and the schedule was updated."))  : "Jadwal kelas, Mustawa, الفصل الدراسي & perhitungan Hirman (3x SKS) berhasil diperbarui di seluruh halaman!");
         }
 
         function handleAdminTaskFilesSelect(event) {
@@ -8901,7 +8917,7 @@ window.openMemberPhotoPopup = function () {
     qow_announcement_v1: () => {},
     qow_expenses_kasreminder_v1: () => {}
   };
-  for (let n = 1; n <= 12; n++) S['qow_att_arsip_m' + n + '_v1'] = () => {}; // arsip absensi tiap Mustawa
+  for (let n = 1; n <= 12; n++) { S['qow_att_arsip_m' + n + '_v1'] = () => {}; S['qow_jadwal_arsip_m' + n + '_v1'] = () => {}; } // arsip absensi & jadwal tiap Mustawa
   const last = {}, lastS = {}, lastK = {}, have = {}, haveS = {}, haveK = {};
   let db, fs, auth, am, ready = 0, applying = false, warned = false, rt, rm, rk;
   const orig = Storage.prototype.setItem;
@@ -9016,8 +9032,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 11-12-r16</div>
-<script>console.info('Qowwamoon build 11-12-r16');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 13-12-r17</div>
+<script>console.info('Qowwamoon build 13-12-r17');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
