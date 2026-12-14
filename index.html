@@ -4637,8 +4637,9 @@
                     }
                 });
             });
+            const anyScheduled = Object.keys(counts).some(k => counts[k] > 0); // jadwal kosong total = pakai nilai lama sebagai cadangan
             Object.keys(maddahCatalog).forEach(k => {
-                const saah = counts[k] || maddahCatalog[k].weeklySaah || 2;
+                const saah = counts[k] || (anyScheduled ? 0 : (maddahCatalog[k].weeklySaah || 2));
                 const limit = saah * 3; // 3x SKS
                 maddahCatalog[k].weeklySaah = saah;
                 maddahCatalog[k].maxGhoib = limit;
@@ -5852,7 +5853,7 @@
             Object.keys(maddahCatalog).forEach(mKey => {
                 const st = getStudentMaddahStats(studentId, mKey);
                 totalGhoib += st.ghoib;
-                if (st.pct >= 50) {
+                if ((maddahCatalog[mKey].weeklySaah || 0) > 0 && st.pct >= 50) {
                     warnings.push({ maddahKey: mKey, ...st });
                 }
             });
@@ -5926,7 +5927,7 @@
                 </div>
             `;
 
-            grid.innerHTML = Object.keys(maddahCatalog).map(mKey => {
+            grid.innerHTML = Object.keys(maddahCatalog).filter(k => (maddahCatalog[k].weeklySaah || 0) > 0).map(mKey => {
                 const mad = maddahCatalog[mKey];
                 const mStat = getStudentMaddahStats(st.id, mKey);
                 const mName = mad.name[currentLang] || mad.name.id;
@@ -9032,8 +9033,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 13-12-r17</div>
-<script>console.info('Qowwamoon build 13-12-r17');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 14-12-r18</div>
+<script>console.info('Qowwamoon build 14-12-r18');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
