@@ -4285,16 +4285,16 @@
             labelEl.textContent = monthName;
 
             const dayHeadersMap = {
-                id: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
-                ar: ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'],
-                en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+                id: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
+                ar: ['إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'],
+                en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
             };
             const dayHeaders = dayHeadersMap[currentLang] || dayHeadersMap.id;
             let html = dayHeaders.map((d, i) => `
-                <div class="py-1.5 font-extrabold text-[10px] uppercase ${i === 0 || i === 6 ? 'text-rose-600' : 'text-olive-500'}">${d}</div>
+                <div class="py-1.5 font-extrabold text-[10px] uppercase ${i >= 5 ? 'text-rose-600' : 'text-olive-500'}">${d}</div>
             `).join('');
 
-            const startDow = firstDay.getDay();
+            const startDow = (firstDay.getDay() + 6) % 7; // pekan dimulai hari Senin
             for (let b = 0; b < startDow; b++) {
                 html += `<div class="p-2"></div>`;
             }
@@ -7987,16 +7987,16 @@
         }
 
         const dayHeadersMap = {
-            id: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
-            ar: ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'],
-            en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+            id: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
+            ar: ['إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'],
+            en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
         };
         const dayHeaders = dayHeadersMap[currentLang] || dayHeadersMap.id;
         let html = dayHeaders.map((h, i) => `
-            <div class="py-1.5 font-extrabold text-[10px] uppercase ${i === 0 || i === 6 ? 'text-rose-600' : 'text-olive-500'}">${h}</div>
+            <div class="py-1.5 font-extrabold text-[10px] uppercase ${i >= 5 ? 'text-rose-600' : 'text-olive-500'}">${h}</div>
         `).join('');
 
-        for (let b = 0; b < firstDay.getDay(); b++) {
+        for (let b = 0; b < (firstDay.getDay() + 6) % 7; b++) { // pekan dimulai hari Senin
             html += `<div class="p-2"></div>`;
         }
 
@@ -9033,8 +9033,8 @@ window.openMemberPhotoPopup = function () {
 })();
 </script>
 <!-- penanda versi: membantu memastikan file terbaru yang terpasang -->
-<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 14-12-r18</div>
-<script>console.info('Qowwamoon build 14-12-r18');</script>
+<div id="buildTag" style="position:fixed;right:6px;bottom:2px;font-size:9px;color:rgba(60,60,60,.45);z-index:1;pointer-events:none;font-family:sans-serif">build 15-12-r19</div>
+<script>console.info('Qowwamoon build 15-12-r19');</script>
 
 <!-- ===== NOTIFIKASI OTOMATIS HP (PENGUMUMAN ROIS, KAS, JADWAL KELAS, UJIAN & DEADLINE TUGAS) ===== -->
 <script>
